@@ -8,7 +8,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 
@@ -33,25 +32,27 @@ internal val LocalRefreshWave = staticCompositionLocalOf<RefreshWave> { error("N
     return wave
 }
 
-// The state is read in the drawing pass only. Sleeping between frames keeps the
-// rest of the Compose tree idle, and leaving the foreground stops the clock.
-@Composable internal fun rememberRibbonPhase():FloatState {
-    val phase=remember { mutableFloatStateOf(0f) }
-    val owner=LocalLifecycleOwner.current
-    val motion=LocalAppMotion.current
-    LaunchedEffect(owner,motion) {
-        if (!motion.enabled) return@LaunchedEffect
-        val pace=motion.speed/100f/motion.systemDurationScale.coerceAtLeast(.25f)
+// One clock for every background layer. A new frame never restarts the
+// composition. Disabling motion preserves the phase and stops frame requests.
+@Composable
+internal fun rememberRibbonPhase(playing: Boolean): FloatState {
+    val phase = remember { mutableFloatStateOf(0f) }
+    val owner = LocalLifecycleOwner.current
+    val motion = LocalAppMotion.current
+    LaunchedEffect(owner, playing, motion) {
+        if (!playing || !motion.enabled) return@LaunchedEffect
+        val pace = motion.speed / 100f / motion.systemDurationScale.coerceAtLeast(.25f)
+        // Sample vsync directly. A delay after vsync produces uneven 2/3 frame gaps.
+        val interval = if (motion.lightweight) 29_000_000L else 10_000_000L
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var last=0L
-            while(isActive) {
-                val now=withFrameNanos { it }
-                if (last!=0L) {
-                    val dt=((now-last)/1_000_000_000f).coerceIn(0f,.19f)
-                    phase.floatValue=((phase.floatValue+dt*pace*.58f)%(2*PI)).toFloat()
-                }
-                last=now
-                delay(if(motion.lightweight) 60L else 25L)
+            var last = withFrameNanos { it }
+            while (isActive) {
+                val now = withFrameNanos { it }
+                val dt = now - last
+                if (dt < interval) continue
+                last = now
+                val seconds = dt.coerceAtMost(85_000_000L) / 1_000_000_000f
+                phase.floatValue = ((phase.floatValue + seconds * pace * .49f) % (2 * PI)).toFloat()
             }
         }
     }

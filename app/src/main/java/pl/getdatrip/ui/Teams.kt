@@ -73,7 +73,7 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
     }
     DisposableEffect(me.uid,revision) {
         val registration=base.whereArrayContains("members",me.uid).limit(50).addSnapshotListener { snap, failure ->
-            if(failure!=null) error=true
+            if(failure!=null) { error=true; crews=null }
             else {
                 val data=snap?.documents.orEmpty().mapNotNull { it.crew() }.sortedBy { it.name }
                 crews=data
@@ -83,6 +83,12 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
         onDispose { registration.remove() }
     }
     val team=crews?.find { it.id==selected }
+    var album by rememberSaveable(selected) { mutableStateOf(false) }
+    if (team != null && album) {
+        BackHandler { album=false }
+        TeamAlbum(base.document(team.id), team.name, team.owner, me, state.placePhotos) { album=false }
+        return
+    }
     val close:()->Unit = {
         if(selected!=null || creating) { selected=null;creating=false;confirm=false }
         else back()
@@ -150,6 +156,9 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
             }
         } else key(team.id) {
             val ref=base.document(team.id)
+            FilledTonalButton({album=true}, Modifier.fillMaxWidth().padding(horizontal=14.dp), enabled=!busy) {
+                Text(word("Wspólny album","Shared album"))
+            }
             val player=team.players.find { it.uid==me.uid }
             val total=team.players.sumOf { it.count }
             val since=player?.since

@@ -4,124 +4,202 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import org.xmlpull.v1.XmlPullParser
+import pl.getdatrip.AppAccent
 import pl.getdatrip.GlobeIcon
+import kotlin.math.PI
 import kotlin.math.sin
 
-internal data class IconLayer(val path: Path,val fill:Color,val line:Color,val width:Float)
+internal class IconLayer(
+    val name: String,
+    val path: Path,
+    val fill: Color,
+    private val line: Color,
+    width: Float,
+    val ribbon: RibbonEdge?,
+) {
+    val pivot = path.getBounds().center
+    private val stroke = if (width > 0f) Stroke(width) else null
 
-// Read the actual launcher artwork once. All six vectors use a 108 × 108 viewport.
-@Composable internal fun launcherArt(icon:GlobeIcon):List<IconLayer> {
-    val resources=LocalContext.current.resources
-    return remember(resources,icon) { loadArt(resources,icon) }
+    fun paint(scope: DrawScope, alpha: Float = 1f) {
+        if (alpha <= 0f) return
+        if (fill.alpha > 0f) scope.drawPath(path, fill, alpha = alpha)
+        if (stroke != null) scope.drawPath(path, line, alpha = alpha, style = stroke)
+    }
 }
 
-private fun loadArt(resources:Resources,icon:GlobeIcon):List<IconLayer> {
-    val attrs=intArrayOf(android.R.attr.pathData,android.R.attr.fillColor,android.R.attr.strokeColor,android.R.attr.strokeWidth)
-    val result=ArrayList<IconLayer>()
+@Composable
+internal fun launcherArt(icon: GlobeIcon): List<IconLayer> {
+    val resources = LocalContext.current.resources
+    return remember(resources, icon) { loadArt(resources, icon) }
+}
+
+// Each layer has a semantic name so inserting an extra detail in a vector
+// never changes which paths move together. All six use a 108 × 108 viewport.
+private fun loadArt(resources: Resources, icon: GlobeIcon): List<IconLayer> {
+    val keys = intArrayOf(
+        android.R.attr.name, android.R.attr.pathData, android.R.attr.fillColor,
+        android.R.attr.strokeColor, android.R.attr.strokeWidth,
+    ).sortedArray()
+    val result = ArrayList<IconLayer>()
     resources.getXml(icon.drawable).use { xml ->
-        while(xml.next()!=XmlPullParser.END_DOCUMENT) {
-            if(xml.eventType!=XmlPullParser.START_TAG || xml.name!="path") continue
-            val a=resources.obtainAttributes(xml,attrs.sortedArray())
+        while (xml.next() != XmlPullParser.END_DOCUMENT) {
+            if (xml.eventType != XmlPullParser.START_TAG || xml.name != "path") continue
+            val attrs = resources.obtainAttributes(xml, keys)
             try {
-                val keys=attrs.sortedArray()
-                val data=a.getString(keys.indexOf(attrs[0])) ?: continue
-                val path=PathParser().parsePathString(data).toPath()
-                result.add(IconLayer(path,Color(a.getColor(keys.indexOf(attrs[1]),0)),
-                    Color(a.getColor(keys.indexOf(attrs[2]),0)),a.getFloat(keys.indexOf(attrs[3]),0f)))
-            } finally { a.recycle() }
+                val name = attrs.getString(keys.indexOf(android.R.attr.name)).orEmpty()
+                val data = attrs.getString(keys.indexOf(android.R.attr.pathData)) ?: continue
+                val parser = PathParser().parsePathString(data)
+                result.add(IconLayer(
+                    name, parser.toPath(),
+                    Color(attrs.getColor(keys.indexOf(android.R.attr.fillColor), 0)),
+                    Color(attrs.getColor(keys.indexOf(android.R.attr.strokeColor), 0)),
+                    attrs.getFloat(keys.indexOf(android.R.attr.strokeWidth), 0f),
+                    if (name.startsWith("ribbon")) RibbonEdge.read(parser.toNodes()) else null,
+                ))
+            } finally {
+                attrs.recycle()
+            }
         }
     }
     return result
 }
 
-private fun ease(t:Float):Float = t.coerceIn(0f,1f).let { it*it*(3f-2f*it) }
-private val iconCenter=Offset(54f,54f)
+private val iconCenter = Offset(54f, 54f)
+private fun arch(value: Float) = sin(value * PI.toFloat()).coerceAtLeast(0f)
 
-internal fun DrawScope.drawLauncher(icon:GlobeIcon,art:List<IconLayer>,center:Offset,r:Float,t:Float,fade:Float) {
-    if(t<=0f || fade<=0f) return
-    val settle=ease(t*1.45f)
-    val s=r/54f*(.65f+.35f*settle+.034f*sin(settle*3.141593f))
-    withTransform({
-        translate(center.x-54f*s,center.y-54f*s+(1f-settle)*r*.18f)
-        scale(s,s,pivot=Offset.Zero)
-        rotate((1f-settle)*-11f,iconCenter)
-    }) {
-        art.forEachIndexed { i,layer ->
-            val start=if(i==0) 0f else .10f+i*.082f
-            val k=ease((t-start)/(.98f-start))
-            if(k<=0f) return@forEachIndexed
-            val v=1f-k
-            val spring=sin(k*3.141593f)
-            val alpha=fade*ease((t-start)*4f)
-            var zoom=1f
-            var spin=0f
-            var x=0f
-            var y=0f
-            var pivot=iconCenter
-            var left=0f
-            var top=0f
-            if (i!=0) when (icon) {
-                GlobeIcon.Og -> if(i==1) {
-                    // Pin drops and compresses at its landing point.
-                    y=-34f*v+6f*spring
-                    zoom=1f+.07f*spring
-                    pivot=Offset(54f,86f)
-                } else {
-                    zoom=k+.32f*spring
-                    spin=-105f*v
-                    pivot=Offset(54f,47f)
-                }
-                GlobeIcon.Default -> if(i==1) { spin=-145f*v; zoom=.46f+.54f*k }
-                    else { spin=180f*v; zoom=.9f+.1f*k }
-                GlobeIcon.Ocean -> when (i) {
-                    1 -> zoom=.68f+.32f*k
-                    2,3 -> { x=(if (i==2) -18f else 17f)*v; y=12f*v-4f*spring; spin=v*10f }
-                    else -> { pivot=Offset(74f,36f);zoom=k+.32f*spring;spin=-85f*v }
-                }
-                GlobeIcon.Forest -> when (i) {
-                    1 -> { zoom=.4f+.6f*k; spin=-35f*v }
-                    2 -> { top=82f*v; zoom=1f-.23f*v; pivot=Offset(54f,79f) }
-                    else -> { pivot=Offset(65f,35f); zoom=k+.38f*spring; spin=95f*v }
-                }
-                GlobeIcon.Sunset -> when (i) {
-                    1 -> zoom=.55f+.45f*k
-                    2 -> y=23f*v
-                    3,4 -> { y=10f*v; x=(if (i==3) 18f else -18f)*v }
-                    else -> { pivot=Offset(75f,38f); zoom=k+.30f*spring; spin=-78f*v }
-                }
-                GlobeIcon.Night -> when (i) {
-                    1 -> zoom=.66f+.34f*k
-                    2 -> { left=87f*v; spin=55f*v }
-                    else -> { spin=105f*v;zoom=k+.32f*spring }
+// All of the artwork below is drawn in the launcher's own coordinate space.
+// Only the time changes per frame. The shop and the cold start use this scene.
+internal class LauncherScene(
+    layers: List<IconLayer>,
+    accent: AppAccent,
+    canvas: Color,
+    dark: Boolean,
+    private val orbit: Boolean,
+    private val lightweight: Boolean,
+    private val origin: Offset,
+    radius: Float,
+) {
+    private val unit = radius / 54f
+    private val tile = layers.first { it.name == "tile" }
+    private val bands = layers.filter { it.name.startsWith("ribbon") }
+    private val body = layers.first { it.name == "globe" || it.name == "pin" }
+    private val spark = layers.first { it.name == "spark" }
+    private val details = layers.filter { it !== tile && it !== body && it !== spark && it !in bands }
+    private val ribbons = if (orbit) null else LaunchRibbons(bands, accent, dark, origin.x / unit + 18f)
+    private val orbitInk = lerp(accent.color, if (dark) Color.White else accent.container, if (dark) .24f else .47f)
+    private val track = if (orbit) LaunchOrbit(orbitInk, spark.fill, lightweight) else null
+    private val sky = lerp(accent.color, bands[1].fill, .35f)
+    private val wash = if (canvas == Color.Black) null else Brush.radialGradient(
+        0f to lerp(canvas, sky, if (dark) .24f else .31f),
+        .56f to lerp(canvas, sky, if (dark) .075f else .10f),
+        1f to canvas, center = origin, radius = radius * 3.65f,
+    )
+
+    fun draw(scope: DrawScope, time: Float) = with(scope) {
+        if (wash != null) drawRect(wash) else drawRect(Color.Black)
+        withTransform({
+            translate(origin.x - 54f * unit, origin.y - 54f * unit)
+            scale(unit, unit, Offset.Zero)
+        }) {
+            val satellite = track?.advance(time)
+            track?.paint(scope, time, near = false)
+            if (satellite != null && !track.inFront) drawSpark(satellite, time)
+            val seat = smooth(.22f, .55f, time)
+            if (seat > 0f) {
+                val zoom = .52f + .48f * seat + .064f * arch(seat)
+                val opacity = smooth(.22f, .42f, time)
+                scale(zoom, iconCenter) {
+                    tile.paint(scope, opacity)
+                    if (orbit) for (band in bands) band.paint(scope, opacity)
                 }
             }
-            clipRect(left,top,108f,108f) {
-                withTransform({
-                    translate(x,y)
-                    rotate(spin,pivot)
-                    scale(zoom.coerceAtLeast(.001f),zoom.coerceAtLeast(.001f),pivot)
-                }) {
-                    if(layer.fill.alpha>0f) drawPath(layer.path,layer.fill,alpha=alpha)
-                    if(layer.width>0f) drawPath(layer.path,layer.line,alpha=alpha,style=Stroke(layer.width,cap=StrokeCap.Round))
+            val spot = ribbons?.draw(scope, time) ?: checkNotNull(satellite)
+            if (time > .315f) drawSymbol(time)
+            track?.paint(scope, time, near = true)
+            if (track == null || track.inFront) drawSpark(spot, time)
+        }
+    }
+
+    private fun DrawScope.drawSymbol(time: Float) {
+        val appear = smooth(.315f, .59f, time)
+        val alpha = smooth(.315f, .445f, time)
+        if (body.name == "pin") {
+            val bounce = arch(appear)
+            translate(top = -35f * (1f - appear) + 7f * bounce) {
+                scale(1f + .06f * bounce, 1f - .07f * bounce, Offset(54f, 86f)) {
+                    body.paint(this, alpha)
+                    for (detail in details) detail.paint(this, alpha)
+                }
+            }
+        } else {
+            scale(.48f + .52f * appear + .058f * arch(appear), iconCenter) {
+                body.paint(this, alpha)
+                if (time >= .70f) {
+                    for (detail in details) detail.paint(this)
+                } else {
+                    // Waves, continents and the rising sun stay inside the globe.
+                    clipPath(body.path) {
+                        for (detail in details) drawDetail(detail, time)
+                    }
                 }
             }
         }
     }
-    if(t<.94f && icon!=GlobeIcon.Og) {
-        val orbit=ease(t/.94f)
-        drawArc(art.last().fill,startAngle=220f+orbit*230f,sweepAngle=145f*sin(orbit*3.141593f),
-            useCenter=false,topLeft=Offset(center.x-1.11f*r,center.y-1.11f*r),
-            size=androidx.compose.ui.geometry.Size(2.22f*r,2.22f*r),alpha=fade*.78f,
-            style=Stroke(r*.024f,cap=StrokeCap.Round))
+
+    private fun DrawScope.drawDetail(layer: IconLayer, time: Float) {
+        val delayed = layer.name == "foam" || layer.name == "tide" || layer.name == "satellite"
+        val p = smooth(if (delayed) .45f else .37f, if (delayed) .70f else .64f, time)
+        if (p <= 0f) return
+        val remaining = 1f - p
+        val alpha = (p * 3f).coerceAtMost(1f)
+        when (layer.name) {
+            "grid" -> rotate(-88f * remaining, iconCenter) { layer.paint(this, alpha) }
+            "land" -> scale(1f - .52f * remaining, Offset(54f, 77f)) { layer.paint(this, alpha) }
+            "sun" -> translate(top = 22f * remaining) { layer.paint(this, alpha) }
+            "satellite" -> scale(p + .30f * arch(p), layer.pivot) { layer.paint(this, alpha) }
+            "wave", "foam", "hills", "tide" -> {
+                val side = if (delayed) 1f else -1f
+                translate(side * 20f * remaining, 13f * remaining - 3f * arch(p)) { layer.paint(this, alpha) }
+            }
+            else -> layer.paint(this, alpha)
+        }
+    }
+
+    private fun DrawScope.drawSpark(spot: Offset, time: Float) {
+        val alpha = if (orbit) smooth(0f, .07f, time) else smooth(.025f, .095f, time)
+        if (alpha <= 0f) return
+        val flight = if (orbit) smooth(.50f, .705f, time) else smooth(.295f, .60f, time)
+        val target = spark.pivot
+        val position = lerp(spot, target, flight) - Offset(0f, (if (orbit) 13f else 20f) * arch(flight))
+        val pop = smooth(if (orbit) .55f else .455f, .755f, time)
+        val scale = .32f + .68f * pop + .42f * arch(pop)
+        if (pop < 1f) {
+            val tail = alpha * (1f - pop)
+            if (!lightweight) {
+                drawCircle(spark.fill, 12f + 7f * pop, position, alpha = .095f * tail)
+                drawCircle(spark.fill, 7f + 6f * pop, position, alpha = .19f * tail)
+            }
+            drawCircle(spark.fill, 3.2f, position, alpha = tail)
+        }
+        withTransform({
+            translate(position.x - target.x, position.y - target.y)
+            rotate(-155f * (1f - pop), target)
+            scale(scale, scale, target)
+        }) { spark.paint(this, alpha) }
     }
 }

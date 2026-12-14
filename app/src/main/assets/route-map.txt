@@ -1,0 +1,8 @@
+LogDeGlobe route-map.bin
+Public domain data from Natural Earth, https://www.naturalearthdata.com/
+1:50m Admin 0 Countries v5.1.1 and Rivers + Lake Centerlines v5.0.0.
+https://naturalearth.s3.amazonaws.com/50m_cultural/ne_50m_admin_0_countries.zip
+https://naturalearth.s3.amazonaws.com/50m_physical/ne_50m_rivers_lake_centerlines.zip
+Geometry simplified to 0.018 degrees. Overview only. Boundaries are approximate.
+Each layer is a big-endian unsigned 16-bit shape count, then for each shape
+minX, minY, maxX, maxY, point count and x/y pairs in 0..65535 Web Mercator.

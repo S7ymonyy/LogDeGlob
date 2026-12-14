@@ -81,7 +81,6 @@ fun HomeScreen(
     onGallery: (Place) -> Unit,
     onShop: () -> Unit,
     onLeaderboard: () -> Unit,
-    onJournal: () -> Unit,
     navigationClearance: Dp = 0.dp,
 ) {
     val colors = GetDaTripDesign.colors
@@ -131,7 +130,6 @@ fun HomeScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item { PassportEntry(state, onJournal) }
                 state.locationError?.let { error ->
                     item { Text(error, style = MaterialTheme.typography.bodyMedium, color = colors.mutedText) }
                 }

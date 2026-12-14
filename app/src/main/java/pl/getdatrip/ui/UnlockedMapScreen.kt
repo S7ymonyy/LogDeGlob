@@ -244,7 +244,7 @@ private const val SATELLITE_BACKGROUND = 0xFF142431.toInt()
 private const val LOCALITY_ZOOM = 11.0
 
 // Invert lightness while preserving color differences between land, water, and road tiles.
-private val darkTileFilter = ColorMatrixColorFilter(
+internal val darkTileFilter = ColorMatrixColorFilter(
     floatArrayOf(
         0.38425f, -0.894f, -0.09025f, 0f, 165f,
         -0.26575f, -0.244f, -0.09025f, 0f, 168f,
@@ -517,13 +517,13 @@ private class UnlockedMapView(
     }
 }
 
-private fun createTileProvider(context: Context, satellite: Boolean): MapTileProviderBasic =
+internal fun createTileProvider(context: Context, satellite: Boolean): MapTileProviderBasic =
     MapTileProviderBasic(context, if (satellite) SatelliteTileSource else TileSourceFactory.MAPNIK).apply {
         // Keep disk hits first and start fresh visible downloads before trying approximations.
         setOfflineFirst(false)
     }
 
-private fun configureMap(context: Context): Context {
+internal fun configureMap(context: Context): Context {
     val base = File(context.cacheDir, "osmdroid")
     val tiles = File(base, "tiles").apply { mkdirs() }
     val memoryClass = context.getSystemService(ActivityManager::class.java)?.memoryClass ?: 128

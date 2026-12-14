@@ -97,13 +97,14 @@ import pl.getdatrip.SocialState
 import pl.getdatrip.decodeProfilePhoto
 import pl.getdatrip.ui.theme.GetDaTripDesign
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Public
+import pl.getdatrip.AppState
 import androidx.compose.ui.graphics.Color
 import pl.getdatrip.Frame
 import pl.getdatrip.ui.theme.tripSurface
 
 @Composable
 fun ProfileScreen(
+    state: AppState,
     social: SocialState,
     onShop: () -> Unit,
     onLeaderboard: () -> Unit,
@@ -143,7 +144,7 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SocialTitle(tr("Profil", "Profile", "Profil", "Perfil")) }
-        item { SocialLink(word("Mój paszport","My passport"),Icons.Rounded.Public,onJournal) }
+        item { PassportEntry(state, onJournal) }
         if (profile!=null) item { SocialLink(word("Grupy podróżnicze","Travel groups"),Icons.Rounded.Groups,onTeams) }
         if (profile == null) {
             item {

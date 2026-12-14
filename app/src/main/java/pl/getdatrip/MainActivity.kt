@@ -96,7 +96,6 @@ import pl.getdatrip.ui.UnlockedMapScreen
 import pl.getdatrip.ui.WeatherScreen
 import pl.getdatrip.ui.theme.GetDaTripDesign
 import pl.getdatrip.ui.theme.GetDaTripTheme
-import pl.getdatrip.ui.theme.GlobeBackdrop
 import pl.getdatrip.ui.theme.GlobeIntro
 import pl.getdatrip.ui.theme.LocalAppMotion
 import pl.getdatrip.ui.theme.rememberAppMotion
@@ -165,12 +164,13 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
     LaunchedEffect(state.appIcon) { applyLauncherIcon(activity, state.appIcon) }
 
     val fromWidget = activity.intent?.action in setOf("pl.getdatrip.PLANS", "pl.getdatrip.BOOK")
-    var destination by rememberSaveable { mutableStateOf(if (fromWidget) Destination.Journal else Destination.Home) }
-    var journalPage by rememberSaveable { mutableStateOf(if (activity.intent?.action == "pl.getdatrip.PLANS") 2 else 0) }
+    var destination by rememberSaveable { mutableStateOf(if (fromWidget) Destination.Profile else Destination.Home) }
+    var plansRequested by rememberSaveable { mutableStateOf(activity.intent?.action == "pl.getdatrip.PLANS") }
+    var journalPage by rememberSaveable { mutableStateOf(0) }
     var travelOrigin by rememberSaveable { mutableStateOf(Destination.Home) }
     val openJournal: () -> Unit = {
-        travelOrigin = destination
-        journalPage = 0
+        journalPage = if (plansRequested) 2 else 0
+        plansRequested = false
         destination = Destination.Journal
     }
     val openTeams: () -> Unit = {
@@ -296,7 +296,8 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
 
     val goBack: () -> Unit = {
         destination = when (destination) {
-            Destination.Journal, Destination.Teams -> travelOrigin
+            Destination.Journal -> Destination.Profile
+            Destination.Teams -> travelOrigin
             Destination.Weather -> weatherOrigin
             Destination.Gallery -> galleryOrigin
             Destination.Shop -> shopOrigin
@@ -404,7 +405,9 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
     ) {
         val colors = GetDaTripDesign.colors
         Surface(modifier = Modifier.fillMaxSize().then(dismissIntro), color = colors.canvas, contentColor = colors.text) {
-            if (destination != Destination.Map) pl.getdatrip.ui.TravelBackdrop(state)
+            pl.getdatrip.ui.TravelBackdrop(
+                state, visible = destination != Destination.Map, behindIntro = showIntro,
+            )
             val selected = when (destination) {
                 Destination.Places -> Destination.Home
                 Destination.Weather -> weatherOrigin
@@ -487,7 +490,6 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                             )
                             Destination.Teams -> pl.getdatrip.ui.TeamScreen(social, state, goBack)
                             Destination.Home -> HomeScreen(
-                                onJournal = openJournal,
                                 state = state,
                                 onAdd = showAdd,
                                 onRefresh = onLocation,
@@ -551,6 +553,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                                 navigationClearance = navigationClearance,
                             )
                             Destination.Profile -> ProfileScreen(
+                                state = state,
                                 onJournal = openJournal,
                                 onTeams = openTeams,
                                 social = social,

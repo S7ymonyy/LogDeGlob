@@ -47,6 +47,8 @@ internal class TravelJournal(private val prefs: SharedPreferences) {
         private set
     var background by mutableStateOf(Backdrop.entries.find { it.name == prefs.getString("backdrop_v14", null) } ?: Backdrop.Stripes)
         private set
+    var animateBackground by mutableStateOf(prefs.getBoolean("animate_background", true))
+        private set
     var intro by mutableStateOf(Startup.entries.find { it.name == prefs.getString("intro_v14", null) } ?: Startup.Ribbons)
         private set
     var wallpaperVersion by mutableIntStateOf(0)
@@ -56,6 +58,12 @@ internal class TravelJournal(private val prefs: SharedPreferences) {
         background = style
         if (style == Backdrop.Photo) wallpaperVersion++
         prefs.edit().putString("backdrop_v14", style.name).apply()
+    }
+
+    fun changeBackgroundMotion(enabled: Boolean) {
+        if (animateBackground == enabled) return
+        animateBackground = enabled
+        prefs.edit().putBoolean("animate_background", enabled).apply()
     }
 
     fun chooseIntro(style: Startup) {

@@ -9,7 +9,12 @@ rules_version = '2';
 // travelTeams/{id}: fixed title (1..48), owner UID, goal, createdAt, members (1..6),
 // players (map keyed by UID of opted-in members, server join date, name and personal count).
 // Team chat/{id}: immutable senderUid, profile name, text <=1200 and server time.
-// Only aggregated counts are shared. They are client-reported and grant no currency.
+// travelTeams/{teamId}/album/{photoId}: generated 20-character ID. Required and
+// immutable: authorUid (member), name (verified display name, 1..80), image
+// (bytes, 1..163840) and createdAt (server timestamp). No file paths or EXIF fields.
+// Each member chooses individual photos to post. Only the author or group owner
+// can delete one, while the group is open. No access after leaving or closure.
+// Challenge counts are client-reported and grant no currency.
 // Closed team IDs are retained to prevent access to old messages by reusing the ID.
 
 // Accepted friendship documents can include one shared pinned message ID and one optional deletion
@@ -263,7 +268,7 @@ service cloud.firestore {
             && d.get('closed',false) && d.members == [uid] && d.players.size() == 0));
     }
 
-    function canUseTeamChat(teamId) {
+    function activeTeamMember(teamId) {
       let team = get(teamPath(teamId)).data;
       return isMember(team) && !team.get('closed',false);
     }
@@ -275,15 +280,33 @@ service cloud.firestore {
         && d.createdAt == request.time;
     }
 
+    function validAlbumPhoto(d) {
+      let required = ['authorUid', 'name', 'image', 'createdAt'];
+      return d.keys().hasAll(required) && d.keys().hasOnly(required)
+        && isSelf(d.authorUid) && validUid(d.authorUid)
+        && validDisplayName(d.authorUid, d.name)
+        && d.image is bytes && d.image.size() > 0 && d.image.size() <= 163840
+        && d.createdAt is timestamp && d.createdAt == request.time;
+    }
+
     match /travelTeams/{teamId} {
       allow get: if isMember(resource.data);
       allow list: if isMember(resource.data) && request.query.limit != null && request.query.limit <= 50;
       allow create: if signedIn() && teamId.matches('^[A-Za-z0-9]{20}$') && validNewTeam(request.resource.data);
       allow update: if isMember(resource.data) && validTeamChange(request.resource.data, request.auth.uid);
+      match /album/{photoId} {
+        allow get: if activeTeamMember(teamId);
+        allow list: if activeTeamMember(teamId)
+          && request.query.limit != null && request.query.limit <= 12;
+        allow create: if activeTeamMember(teamId) && photoId.matches('^[A-Za-z0-9]{20}$')
+          && validAlbumPhoto(request.resource.data);
+        allow delete: if activeTeamMember(teamId)
+          && (isSelf(resource.data.authorUid) || isSelf(get(teamPath(teamId)).data.owner));
+      }
       match /chat/{messageId} {
-        allow get: if canUseTeamChat(teamId);
-        allow list: if canUseTeamChat(teamId) && request.query.limit != null && request.query.limit <= 50;
-        allow create: if canUseTeamChat(teamId) && messageId.matches('^[A-Za-z0-9]{20}$')
+        allow get: if activeTeamMember(teamId);
+        allow list: if activeTeamMember(teamId) && request.query.limit != null && request.query.limit <= 50;
+        allow create: if activeTeamMember(teamId) && messageId.matches('^[A-Za-z0-9]{20}$')
           && validTeamMessage(request.resource.data);
       }
     }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
@@ -160,6 +161,39 @@ internal class PlacePhotoStore(context: Context) {
         }
     }
 
+    // Sharing is a separate, explicit picker action. Never forward the source
+    // file, its name, EXIF (including GPS) or a gallery identifier.
+    suspend fun prepareGroupPhoto(uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+        require(uri.scheme == ContentResolver.SCHEME_CONTENT)
+        val source = File.createTempFile("share-", ".tmp", appContext.cacheDir)
+        val decoded = try {
+            copyImage(uri, source)
+            decodeImport(source) ?: throw IOException("Unsupported photo")
+        } finally {
+            source.delete()
+        }
+        try {
+            val output = ByteArrayOutputStream()
+            for (edge in intArrayOf(ALBUM_EDGE, 640, 400)) {
+                val size = fit(decoded.width, decoded.height, edge)
+                val small = Bitmap.createScaledBitmap(decoded, size.first, size.second, true)
+                try {
+                    for (quality in intArrayOf(85, 68, 51)) {
+                        currentCoroutineContext().ensureActive()
+                        output.reset()
+                        if (small.compress(Bitmap.CompressFormat.JPEG, quality, output) &&
+                            output.size() in 1..ALBUM_MAX_BYTES) return@withContext output.toByteArray()
+                    }
+                } finally {
+                    if (small !== decoded) small.recycle()
+                }
+            }
+            throw IOException("Photo cannot be compressed")
+        } finally {
+            decoded.recycle()
+        }
+    }
+
     private suspend fun copyImage(uri: Uri, target: File) {
         val source = appContext.contentResolver.openInputStream(uri) ?: throw IOException("Photo cannot be opened")
         source.use { input ->
@@ -214,6 +248,21 @@ internal class PlacePhotoStore(context: Context) {
         val bounds = imageBounds(full) ?: return null
         return PlacePhoto(directory.name, full, preview.takeIf(File::isFile) ?: full, bounds.first, bounds.second)
     }
+}
+
+private const val ALBUM_MAX_BYTES = 160 * 1024
+private const val ALBUM_EDGE = 960
+
+internal suspend fun albumBitmap(bytes: ByteArray, thumbnail: Boolean): Bitmap? = withContext(Dispatchers.IO) {
+    if (bytes.size !in 1..ALBUM_MAX_BYTES) return@withContext null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth !in 1..ALBUM_EDGE || bounds.outHeight !in 1..ALBUM_EDGE ||
+        bounds.outMimeType != "image/jpeg") return@withContext null
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = if (thumbnail && maxOf(bounds.outWidth, bounds.outHeight) > 480) 2 else 1
+    }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 private const val MAX_INPUT_BYTES = 12 * 1024 * 1024

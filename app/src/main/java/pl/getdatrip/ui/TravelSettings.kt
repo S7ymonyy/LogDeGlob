@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -16,7 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -26,49 +26,37 @@ import kotlinx.coroutines.*
 import pl.getdatrip.*
 import pl.getdatrip.ui.theme.*
 
-@Composable internal fun TravelBackdrop(state: AppState) {
-    val context=LocalContext.current
-    val style=state.journal.background
-    val c=GetDaTripDesign.colors
-    val motion=LocalAppMotion.current
-    when(style) {
-        Backdrop.Stripes -> Unit
-        Backdrop.Photo -> {
-            val image by produceState<ImageBitmap?>(null,state.journal.wallpaperVersion) {
-                value=withContext(Dispatchers.IO) {
-                    try {
-                        BitmapFactory.decodeFile(wallpaper(context).path,BitmapFactory.Options().apply {
-                            inSampleSize=if(motion.lightweight) 2 else 1
-                        })?.asImageBitmap()
-                    } catch(_:OutOfMemoryError) { null }
-                }
-            }
-            image?.let { Image(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,alpha=.36f) }
-        }
-        else -> {
-            val other=if (style==Backdrop.Aurora) Color(0xFF2DBDC4) else Color(0xFFF46C53)
-            val tone=if (style==Backdrop.Aurora) Color(0xFF684CCA) else Color(0xFFFFB648)
-            val position=remember { Animatable(.15f) }
-            LaunchedEffect(style,motion) {
-                if(motion.enabled) position.animateTo(.85f,if (motion.lightweight) tween(motion.duration(1750))
-                    else infiniteRepeatable(tween(motion.duration(9200),easing=FastOutSlowInEasing),RepeatMode.Reverse))
-            }
-            Canvas(Modifier.fillMaxSize()) {
-                val x=position.value
-                drawRect(Brush.linearGradient(listOf(tone.copy(.21f),c.accent.copy(.15f),other.copy(.32f)),
-                    Offset(size.width*x,0f),Offset(size.width*(1f-x),size.height)))
-                drawRect(Brush.radialGradient(listOf(other.copy(.23f),Color.Transparent),
-                    Offset(size.width*x,size.height*.28f),size.minDimension*.82f))
+@Composable
+internal fun TravelBackdrop(state: AppState, visible: Boolean, behindIntro: Boolean) {
+    val context = LocalContext.current
+    val style = state.journal.background
+    val motion = LocalAppMotion.current
+    val playing = visible && !behindIntro && motion.enabled && state.journal.animateBackground
+    // Keep the phase across the map tab, without rendering or ticking under the map.
+    val phase = rememberRibbonPhase(playing)
+    if (!visible) return
+    if (style == Backdrop.Photo) {
+        val image by produceState<ImageBitmap?>(null, state.journal.wallpaperVersion) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    BitmapFactory.decodeFile(wallpaper(context).path, BitmapFactory.Options().apply {
+                        inSampleSize = if (motion.lightweight) 2 else 1
+                    })?.asImageBitmap()
+                } catch (_: OutOfMemoryError) { null }
             }
         }
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = .36f) }
     }
-    GlobeBackdrop(state.accent,Modifier.fillMaxSize(),overlay=style!=Backdrop.Stripes)
+    GlobeBackdrop(state.accent, style, phase, playing, Modifier.fillMaxSize())
 }
 
 @Composable internal fun StyleSettings(state: AppState) {
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val book=state.journal
+    val motion = LocalAppMotion.current
+    var preview by remember { mutableStateOf(false) }
+    if (preview) LaunchPreview(state, state.appIcon) { preview = false }
     var error by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     val photo=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -99,7 +87,32 @@ import pl.getdatrip.ui.theme.*
             book.chooseBackdrop(Backdrop.Stripes)
             wallpaper(ctx).delete()
         }) { Text(word("Usuń zdjęcie tła","Remove background photo")) }
-        Text(word("Animacja startowa","Launch animation"),fontWeight=FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .toggleable(value = book.animateBackground, role = Role.Switch,
+                    onValueChange = book::changeBackgroundMotion),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(word("Animacje tła","Background animations"), style = MaterialTheme.typography.titleMedium)
+                val hint = if (motion.enabled) word("Zatrzymaj tło bez zmiany animacji startowej.","Pause the background without changing the launch animation.")
+                    else word("Animacje są wyłączone w aplikacji lub w systemie.","Animations are disabled in the app or system settings.")
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = GetDaTripDesign.colors.mutedText)
+            }
+            Switch(checked = book.animateBackground, onCheckedChange = null)
+        }
+        HorizontalDivider(color = GetDaTripDesign.colors.line.copy(alpha = .55f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(word("Animacja startowa","Launch animation"), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            if (motion.enabled && book.intro != Startup.Off) {
+                TextButton(onClick = { preview = true }) {
+                    Icon(Icons.Rounded.PlayCircle, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(word("Podgląd","Preview"))
+                }
+            }
+        }
         val names=listOf(word("Paski","Ribbons"),word("Orbita","Orbit"), word("Wyłączona","Off"))
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Startup.entries.forEach { value ->

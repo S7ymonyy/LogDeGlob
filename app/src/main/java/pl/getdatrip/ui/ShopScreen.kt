@@ -67,6 +67,20 @@ import pl.getdatrip.ui.theme.tripSurface
 private val productShape = RoundedCornerShape(20.dp)
 
 @Composable
+internal fun LaunchPreview(state: AppState, icon: GlobeIcon, close: () -> Unit) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxSize(), color = GetDaTripDesign.colors.canvas) {
+            Box(Modifier.fillMaxSize()) {
+                GlobeIntro(state.accent, icon, state.journal.intro == Startup.Orbit, close)
+                TextButton(onClick = close, modifier = Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
+                    Text(word("Zamknij","Close"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ShopScreen(
     state: AppState,
     onBack: () -> Unit,
@@ -78,18 +92,7 @@ fun ShopScreen(
     val prices = state.prices
     val motion = LocalAppMotion.current
     var preview by remember { mutableStateOf<GlobeIcon?>(null) }
-    preview?.let { icon ->
-        Dialog(onDismissRequest={preview=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-            Surface(modifier=Modifier.fillMaxSize(),color=GetDaTripDesign.colors.canvas) {
-                Box(Modifier.fillMaxSize()) {
-                    GlobeIntro(state.accent,icon,state.journal.intro==Startup.Orbit) { preview=null }
-                    TextButton(onClick={preview=null},modifier=Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
-                        Text(word("Zamknij","Close"))
-                    }
-                }
-            }
-        }
-    }
+    preview?.let { icon -> LaunchPreview(state, icon) { preview = null } }
     val scope = rememberCoroutineScope()
     val purchaseError = tr(
         "Nie udało się kupić. Spróbuj ponownie.",

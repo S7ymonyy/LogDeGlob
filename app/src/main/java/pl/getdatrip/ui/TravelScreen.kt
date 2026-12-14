@@ -70,7 +70,7 @@ import java.util.Locale
     }
 }
 
-private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, day/100%100, day/10000)
+internal fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, day/100%100, day/10000)
 
 @Composable internal fun TravelScreen(state: AppState, page: Int, change: (Int) -> Unit, back: () -> Unit,
                                      place: (Place)->Unit, gallery: (Place)->Unit, shop: ()->Unit) {
@@ -78,6 +78,13 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
     var today by remember { mutableIntStateOf(localDay()) }
     LaunchedEffect(Unit) { while(true) { delay(60000); today = localDay() } }
     val stats = remember(state.verified,state.journal.visits,today) { TravelStats(state.verified,state.journal.visits,today) }
+    val route = remember(stats) { stats.route() }
+    val memories = remember(route, today) { route.oneYearAgo(today) }
+    var replay by rememberSaveable { mutableStateOf(false) }
+    if (replay && route.isNotEmpty()) {
+        ReplayScreen(state, route) { replay = false }
+        return
+    }
     val tabs = listOf(word("Stemple","Stamps"),word("Historia","Timeline"),word("Chcę odwiedzić","Wishlist"),
         word("Wyzwania","Challenges"))
     val tabState=rememberLazyListState(initialFirstVisibleItemIndex=if(page in tabs.indices) page else 0)
@@ -100,6 +107,21 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
             LazyColumn(Modifier.fillMaxWidth().weight(1f).opening(), contentPadding=PaddingValues(16.dp,8.dp,16.dp,48.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 if (state.journal.pending.isNotEmpty() && page == 0) item { OfflineQueue(state) }
+                if (page == 0 || page == 1) {
+                    if (memories.isNotEmpty()) item {
+                        Memories(state, memories) { p -> if (state.isSaved(p)) gallery(p) else stamp = p.id }
+                    }
+                    if (route.isNotEmpty() || page == 1) item {
+                        FilledTonalButton({ replay = true }, Modifier.fillMaxWidth(), enabled = route.isNotEmpty()) {
+                            Icon(Icons.Rounded.SlowMotionVideo, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(word("Odtwórz podróż", "Replay trip"))
+                        }
+                        if (route.isEmpty() && stats.places.isNotEmpty()) {
+                            Muted(word("Potrzebujesz wizyty z datą.", "Record a dated visit first."))
+                        }
+                    }
+                }
                 when (page) {
                     0 -> {
                         item { PassportCover(stats) }
