@@ -14,6 +14,28 @@ Android 6.0+ · Kotlin · Jetpack Compose · Material 3
 - **Punkty.** Za każde 3 różne miejscowości potwierdzone lokalizacją telefonu dostajesz 1 punkt. Ręczne dodanie miejsca przyciskiem **+** nie daje punktów.
 - **Wygląd.** Przy starcie paski w odcieniach wybranego koloru układają się w globus. W sekcji **Ustawienia → Wygląd** znajdziesz motyw AMOLED, efekt Liquid Glass i suwak szybkości animacji. Aplikacja obsługuje 12 języków.
 
+### Co nowego w 1.4 · Travel Update
+
+Otwórz **Mój paszport** na liście miejsc albo w profilu. Przewijaj zakładki w bok. Przycisk **Wrapped** znajdziesz obok tytułu paszportu.
+
+| Zakładka | Co w niej znajdziesz |
+| --- | --- |
+| Stemple | Każda miejscowość potwierdzona lokalizacją telefonu ma własny stempel. Sprawdź daty wizyt i postęp w odkrywaniu 195 państw i 7 kontynentów. |
+| Historia | Zobacz, gdzie byłeś danego dnia. Powtórne odczyty w tej samej miejscowości tego samego dnia tworzą jeden wpis. |
+| Chcę odwiedzić | Zaznacz zakładkę obok wyniku wyszukiwania. Po potwierdzeniu wizyty miejscowość zniknie z planów. |
+| Wyzwania | Zbieraj odznaki za 10, 50, 100 i 1000 miejscowości. Odwiedź wszystkie 16 województw i wybierz w sklepie biało-czerwoną ramkę profilu. |
+| Wrapped | Wybierz rok, obejrzyj podsumowanie i udostępnij pionową grafikę JPEG ze zdjęciem lub bez. Zdjęcia pochodzą z galerii odwiedzonych miejsc i mogą być z innego roku. |
+
+**Poziomy.** Nowa miejscowość daje 10 XP, pierwszy wpis w danym dniu 5 XP, a trzy różne miejscowości w tygodniu od poniedziałku 20 XP. Co 100 XP awansujesz o poziom. Wydawanie punktów w sklepie nie obniża XP.
+
+**Wyjazd ze znajomymi.** W profilu utwórz grupę z maksymalnie pięcioma znajomymi i ustal cel. Członkowie mają wspólny czat. Po dołączeniu do wyzwania użyj przycisku **Udostępnij wynik**, aby pokazać swój postęp. Grupa widzi nazwę profilu i liczbę różnych miejscowości odwiedzonych od dołączenia. W wiadomościach prywatnych możesz reagować emoji.
+
+**Personalizacja.** Wybierz animację startową, animowany gradient lub własne zdjęcie w tle. Na ekranie głównym telefonu możesz umieścić widżety paszportu i planów.
+
+**Bez internetu.** Jeśli nie uda się rozpoznać nazwy miejscowości, telefon przechowa lokalnie do 500 ostatnich oczekujących pozycji. Po powrocie sieci otwórz aplikację, aby ponowić wyszukiwanie nazw. W paszporcie możesz usunąć kolejkę. Wyszukiwanie, prognozy i pobieranie nowych fragmentów mapy wymagają połączenia.
+
+**Kopia zapasowa.** W ustawieniach zapisz ZIP z miejscami, planami, współrzędnymi i zdjęciami. To prywatne, nieszyfrowane archiwum. Przywracanie łączy dane z obecną listą. Stemple, daty wizyt, punkty, zakupy i wiadomości nie są przenoszone przez ZIP.
+
 **Prywatność.** Automatyczne dodawanie miejsc może działać w tle za Twoją zgodą. Udostępnianie pozycji znajomym włączasz osobno. Po włączeniu tej funkcji aplikacja wysyła przybliżoną pozycję tylko wtedy, gdy jest otwarta. Tylko zaakceptowani znajomi widzą tę pozycję i to przez maksymalnie 15 minut od ostatniej aktualizacji.
 
 <details>
@@ -23,7 +45,7 @@ Dotknij **+**, wyszukaj miejscowość i wybierz **+** obok wyniku. Dotknij zapis
 
 Każdy płatny kolor akcentu kosztuje 1 punkt. Pojedyncza ikona kosztuje 5 punktów, a pakiet pięciu ikon 25 punktów. Oryginalna ikona **GetDaTrip OG** jest bezpłatna.
 
-Aktualizacja z wersji 1.2 lub 1.2.1 do 1.3 zachowuje miejsca, punkty i zakupy. Zainstaluj APK bez odinstalowywania poprzedniej wersji.
+Ramki Ocean, Zmierzch i Słońce kosztują po 2 punkty. Aktualizacja z 1.3 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
 
 </details>
 
@@ -37,11 +59,11 @@ Aktualizacja z wersji 1.2 lub 1.2.1 do 1.3 zachowuje miejsca, punkty i zakupy. Z
 **Funkcje społecznościowe we własnej kompilacji**
 
 1. W [konsoli Firebase](https://console.firebase.google.com/) zarejestruj aplikację Android z identyfikatorem `pl.getdatrip`. Dodaj odciski SHA-1 i SHA-256 swojego certyfikatu z raportu `./gradlew signingReport`.
-2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Wersje 1.2 i 1.3 korzystają z tych samych reguł.
+2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Wersja 1.4 wymaga nowych reguł do grup, reakcji i ramek. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
 3. Pobierz zaktualizowany plik `google-services.json` i umieść go w katalogu `app/`. Zsynchronizuj Gradle i ponownie zbuduj aplikację.
 4. Aby sprawdzić zaproszenia i czat, zaloguj się na dwa różne konta Google na urządzeniach z usługami Google Play. Użyj kodu z zakładki **Profil** i zaakceptuj zaproszenie na drugim koncie.
 
-Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v1.3.1` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
+Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v1.4.1` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
 
 </details>
 
@@ -55,6 +77,28 @@ Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie
 - **Points.** Earn 1 point for every 3 distinct places confirmed by your phone’s location. Adding a place manually with **+** earns no points.
 - **Appearance.** At launch, ribbons in shades of your accent color form a globe. Open **Settings → Appearance** to select the AMOLED theme, enable Liquid Glass or adjust animation speed. The app supports 12 languages.
 
+### New in 1.4 · Travel Update
+
+Open **My passport** from the places list or your profile. Swipe the tabs sideways to explore. Open **Wrapped** next to the passport title.
+
+| Tab | What you can do |
+| --- | --- |
+| Stamps | Collect a stamp for every town confirmed by your phone’s location. Check visit dates and track your progress across 195 countries and 7 continents. |
+| Timeline | Look back at trips by date. Multiple readings in the same town on the same day count as one visit. |
+| Wishlist | Bookmark a search result. Confirming a visit clears that destination from your wishlist. |
+| Challenges | Earn badges for 10, 50, 100 and 1,000 places. Visit all 16 Polish provinces to unlock a white and red profile frame in the shop. |
+| Wrapped | Select a year, view your recap and share a vertical JPEG with or without a photo. Photos come from the galleries of places you visited and may be from another year. |
+
+**Levels.** Earn 10 XP per new place, 5 XP for the first visit each day and 20 XP for visiting three distinct places in a week starting Monday. Every 100 XP earns a level. Spending shop points leaves XP intact.
+
+**Travel together.** Create a group with up to five friends from your profile and pick a goal. Chat with the group, join the challenge and tap **Share score** to update your progress. Members see your profile name and the number of distinct towns visited since joining. You can also react to private messages with emoji.
+
+**Personalize your phone.** Choose a launch animation, an animated gradient or a photo background. Add passport and wishlist widgets to your Android home screen.
+
+**Offline visits.** If the place name lookup fails, the phone keeps up to 500 pending locations locally. Reopen the app once connected to retry. You can clear the queue in your passport. Search, forecasts and new map tiles require a connection.
+
+**Backup.** Open Settings to export saved places, plans, coordinates and photos as a ZIP. Keep this unencrypted archive private. Restoring merges the contents with your existing collection. Stamps, dates, points, purchases and messages are excluded.
+
 **Privacy.** With your permission, the app can add places in the background. Sharing your location with friends is a separate choice. If enabled, the app sends your approximate location only while it’s open. Only confirmed friends can see it, for up to 15 minutes after the last update.
 
 <details>
@@ -64,7 +108,7 @@ Tap **+**, search for a place and tap **+** next to the result. Tap a saved plac
 
 Each paid accent color costs 1 point. App icons cost 5 points each or 25 points for all five. The original **GetDaTrip OG** icon is free.
 
-Updating from version 1.2 or 1.2.1 to 1.3 keeps your places, points and purchases. Install the APK over the previous version.
+Ocean, Dusk and Sun frames cost 2 points each. To keep your places, photos, points and purchases, install the 1.4 APK over 1.3 using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
 
 </details>
 
@@ -78,16 +122,16 @@ Updating from version 1.2 or 1.2.1 to 1.3 keeps your places, points and purchase
 **Social features in your own build**
 
 1. Register the Android app in the [Firebase console](https://console.firebase.google.com/) using the application ID `pl.getdatrip`. Run `./gradlew signingReport` and add your signing certificate’s SHA-1 and SHA-256 fingerprints.
-2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Versions 1.2 and 1.3 use the same rules.
+2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Version 1.4 needs updated rules for groups, reactions and frames. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
 3. Download the updated `google-services.json` file and place it in `app/`. Sync Gradle and rebuild the app.
 4. To test invitations and chat, sign in with two different Google accounts on devices with Google Play services. Use the code from **Profile** and accept the invitation on the second account.
 
-**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v1.3.1` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
+**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v1.4.1` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
 
 </details>
 
 <details>
-<summary>Podpis APK 1.3 · APK 1.3 signing certificate</summary>
+<summary>Podpis APK 1.4 · APK 1.4 signing certificate</summary>
 
 | Parametr / Setting | Wartość / Value |
 | --- | --- |

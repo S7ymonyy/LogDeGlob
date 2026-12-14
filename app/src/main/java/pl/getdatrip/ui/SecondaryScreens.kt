@@ -236,6 +236,7 @@ fun PlacesScreen(
 
         items(places, key = { it.id }) { place ->
             PlaceRow(
+                state = state,
                 place = place,
                 flag = if (state.showCountryFlags) countryFlag(place.countryCode) else null,
                 onAdd = {
@@ -270,6 +271,7 @@ fun SettingsScreen(
     val iconTitle = tr("Ikona aplikacji", "App icon", "App-Symbol", "Icono de la aplicación")
     var picker by rememberSaveable { mutableStateOf<AppearancePicker?>(null) }
     val closePicker: () -> Unit = { picker = null }
+    val backupPanel = rememberBackupPanel(state)
     val openShop: () -> Unit = {
         closePicker()
         onShop()
@@ -287,6 +289,7 @@ fun SettingsScreen(
         }
         item { SectionTitle(tr("Wygląd", "Appearance", "Darstellung", "Apariencia")) }
         item { ThemeSettings(state.theme, state::setTheme) }
+        item { StyleSettings(state) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SettingsSwitch(
@@ -400,6 +403,7 @@ fun SettingsScreen(
                 locationSharingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }
+        item { backupPanel() }
         item { UpdateSettings() }
         item { SectionTitle(tr("Twórca", "Creator", "Entwickler", "Creador")) }
         item {
@@ -666,7 +670,7 @@ private fun PlacesMessage(message: String) {
 }
 
 @Composable
-private fun PlaceRow(place: Place, flag: String?, onAdd: () -> Unit) {
+private fun PlaceRow(state: AppState, place: Place, flag: String?, onAdd: () -> Unit) {
     val colors = GetDaTripDesign.colors
     val language = LocalAppLanguage.current
     val name = place.displayName(language)
@@ -738,6 +742,7 @@ private fun PlaceRow(place: Place, flag: String?, onAdd: () -> Unit) {
                 )
             }
         }
+        WishButton(state,place)
     }
 }
 

@@ -178,6 +178,34 @@ internal class PlacePhotoStore(context: Context) {
         }
     }
 
+    suspend fun installBackup(images: List<Pair<Int, File>>, ids: List<String>): Int = withContext(Dispatchers.IO) {
+        lock.withLock {
+            var count = 0
+            images.forEach { (index, file) ->
+                currentCoroutineContext().ensureActive()
+                val parent = File(root, galleryKey(ids[index]))
+                val target = File(parent, file.nameWithoutExtension)
+                if (target.exists()) return@forEach
+                val temp = File(parent, "." + target.name + ".pending")
+                check(temp.mkdirs())
+                try {
+                    val bitmap = decodeImport(file) ?: error("Invalid photo")
+                    try {
+                        val size = fit(bitmap.width, bitmap.height, THUMBNAIL_EDGE)
+                        val preview = Bitmap.createScaledBitmap(bitmap,size.first,size.second,true)
+                        try { writeJpeg(preview, File(temp, THUMBNAIL_NAME), quality=76) }
+                        finally { if (preview !== bitmap) preview.recycle() }
+                    } finally { bitmap.recycle() }
+                    file.copyTo(File(temp,FULL_PHOTO_NAME))
+                    check(temp.renameTo(target))
+                    galleries = galleries - parent.name
+                    count++
+                } finally { temp.deleteRecursively() }
+            }
+            count
+        }
+    }
+
     private fun readPhoto(directory: File): PlacePhoto? {
         if (!directory.isDirectory || !directory.name.isPhotoId()) return null
         val full = File(directory, FULL_PHOTO_NAME)
@@ -204,7 +232,7 @@ private fun String.isPhotoId(): Boolean {
     return timestamp.toLongOrNull() != null && runCatching { UUID.fromString(uuid).toString() == uuid }.getOrDefault(false)
 }
 
-private fun imageBounds(file: File): Pair<Int, Int>? {
+internal fun imageBounds(file: File): Pair<Int, Int>? {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, options)
     if (options.outWidth <= 0 || options.outHeight <= 0) return null
@@ -212,7 +240,7 @@ private fun imageBounds(file: File): Pair<Int, Int>? {
     return options.outWidth to options.outHeight
 }
 
-private fun decodeImport(source: File): Bitmap? {
+internal fun decodeImport(source: File): Bitmap? {
     val (width, height) = imageBounds(source) ?: return null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return ModernPhotoDecoder.decode(source)
 
@@ -268,7 +296,7 @@ private fun fit(width: Int, height: Int, maxEdge: Int): Pair<Int, Int> {
     return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
 }
 
-private fun writeJpeg(bitmap: Bitmap, file: File, quality: Int) {
+internal fun writeJpeg(bitmap: Bitmap, file: File, quality: Int) {
     FileOutputStream(file).use { output ->
         if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) throw IOException("Photo could not be saved")
         output.fd.sync()

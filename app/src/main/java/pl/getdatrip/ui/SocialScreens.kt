@@ -96,6 +96,10 @@ import pl.getdatrip.SocialProfile
 import pl.getdatrip.SocialState
 import pl.getdatrip.decodeProfilePhoto
 import pl.getdatrip.ui.theme.GetDaTripDesign
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.ui.graphics.Color
+import pl.getdatrip.Frame
 import pl.getdatrip.ui.theme.tripSurface
 
 @Composable
@@ -104,6 +108,8 @@ fun ProfileScreen(
     onShop: () -> Unit,
     onLeaderboard: () -> Unit,
     onConversation: (SocialFriend) -> Unit,
+    onJournal: () -> Unit,
+    onTeams: () -> Unit,
     navigationClearance: Dp = 0.dp,
 ) {
     val profile = social.profile
@@ -137,6 +143,8 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SocialTitle(tr("Profil", "Profile", "Profil", "Perfil")) }
+        item { SocialLink(word("Mój paszport","My passport"),Icons.Rounded.Public,onJournal) }
+        if (profile!=null) item { SocialLink(word("Grupy podróżnicze","Travel groups"),Icons.Rounded.Groups,onTeams) }
         if (profile == null) {
             item {
                 SocialCard {
@@ -172,7 +180,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SocialAvatar(profile.photo, 48.dp)
+                        SocialAvatar(profile.photo, 48.dp, profile.frame)
                         Text(
                             profile.displayName,
                             modifier = Modifier.weight(1f),
@@ -273,7 +281,7 @@ fun ProfileScreen(
                 )) }
             }
             items(social.friends, key = { "friend:${it.uid}" }) { friend ->
-                SocialLink(friend.displayName, Icons.AutoMirrored.Rounded.Send, { onConversation(friend) }, friend.photo)
+                SocialLink(friend.displayName, Icons.AutoMirrored.Rounded.Send, { onConversation(friend) }, friend.photo,friend.frame)
             }
         }
     }
@@ -314,7 +322,7 @@ private fun EditProfileDialog(
         onDismiss = { if (!social.loading) onDismiss() },
         title = tr("Edytuj profil", "Edit profile", "Profil bearbeiten", "Editar perfil"),
         body = {
-            SocialAvatar(profile.photo, 60.dp)
+            SocialAvatar(profile.photo, 60.dp, profile.frame)
             TextButton(onClick = onPickPhoto, enabled = !social.loading) {
                 Text(tr("Zmień zdjęcie", "Change photo", "Foto ändern", "Cambiar foto"))
             }
@@ -345,7 +353,7 @@ private fun EditProfileDialog(
 }
 
 @Composable
-fun MessagesScreen(social: SocialState, navigationClearance: Dp = 0.dp) {
+fun MessagesScreen(social: SocialState, onTeams: () -> Unit, navigationClearance: Dp = 0.dp) {
     val friend = social.activeFriend
     val profile = social.profile
     if (friend != null && profile != null) {
@@ -360,6 +368,7 @@ fun MessagesScreen(social: SocialState, navigationClearance: Dp = 0.dp) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SocialTitle(tr("Wiadomości", "Messages", "Nachrichten", "Mensajes")) }
+        if (profile!=null) item { SocialLink(word("Grupy podróżnicze","Travel groups"),Icons.Rounded.Groups,onTeams) }
         social.error?.let { message ->
             item { SocialError(message, social::clearError) }
         }
@@ -390,7 +399,7 @@ fun MessagesScreen(social: SocialState, navigationClearance: Dp = 0.dp) {
             }
             else -> items(social.friends.sortedByDescending(social::isChatPinned), key = { it.uid }) { entry ->
                 val icon = if (social.isChatPinned(entry)) Icons.Rounded.PushPin else Icons.AutoMirrored.Rounded.Send
-                SocialLink(entry.displayName, icon, { social.openChat(entry) }, entry.photo)
+                SocialLink(entry.displayName, icon, { social.openChat(entry) }, entry.photo,entry.frame)
             }
         }
     }
@@ -582,6 +591,7 @@ private fun ConversationScreen(
                     pinned = pinned,
                     canDelete = own && !social.chatDeletionBlocked && !social.loading,
                     busy = social.loading,
+                    onReaction = { social.react(message,it) },
                     onPin = { if (pinned) social.unpinMessage() else social.pinMessage(message) },
                     onEdit = {
                         social.clearError()
@@ -655,6 +665,7 @@ private fun MessageBubble(
     pinned: Boolean,
     canDelete: Boolean,
     busy: Boolean,
+    onReaction: (String) -> Unit,
     onPin: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -693,6 +704,8 @@ private fun MessageBubble(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(message.text, color = content, style = MaterialTheme.typography.bodyMedium)
+                if (message.senderEmoji!=null || message.readerEmoji!=null)
+                    Text(listOfNotNull(message.senderEmoji,message.readerEmoji).joinToString("  "))
                 if (time != null || message.editedAtMillis != null || pinned) {
                     Row(
                         modifier = Modifier.align(Alignment.End),
@@ -721,6 +734,14 @@ private fun MessageBubble(
                 }
             }
             DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                Row(Modifier.padding(horizontal=5.dp)) {
+                    listOf("❤️","👍","😂","😮","🔥").forEach { emoji ->
+                        val chosen = (if(own) message.senderEmoji else message.readerEmoji) == emoji
+                        IconButton({ actionsOpen=false; onReaction(emoji) },enabled=!busy) {
+                            Text(emoji,Modifier.background(if (chosen) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,CircleShape).padding(5.dp))
+                        }
+                    }
+                }
                 val pinLabel = if (pinned) {
                     tr("Odepnij wiadomość", "Unpin message", "Nachricht lösen", "Desfijar mensaje")
                 } else {
@@ -984,7 +1005,7 @@ private fun SocialCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SocialAvatar(photo: Blob?, size: Dp) {
+private fun SocialAvatar(photo: Blob?, size: Dp, frame: Frame = Frame.Plain) = FrameRing(frame) {
     val avatar = remember(photo) { decodeProfilePhoto(photo)?.asImageBitmap() }
     if (avatar == null) {
         Icon(Icons.Rounded.AccountCircle, contentDescription = null,
@@ -996,7 +1017,7 @@ private fun SocialAvatar(photo: Blob?, size: Dp) {
 }
 
 @Composable
-private fun SocialLink(title: String, icon: ImageVector, onClick: () -> Unit, photo: Blob? = null) {
+private fun SocialLink(title: String, icon: ImageVector, onClick: () -> Unit, photo: Blob? = null, frame: Frame = Frame.Plain) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1007,8 +1028,8 @@ private fun SocialLink(title: String, icon: ImageVector, onClick: () -> Unit, ph
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val colors = GetDaTripDesign.colors
-        if (photo == null) Icon(icon, contentDescription = null, tint = colors.accent)
-        else SocialAvatar(photo, 32.dp)
+        if (photo == null && frame == Frame.Plain) Icon(icon, contentDescription = null, tint = colors.accent)
+        else SocialAvatar(photo, 32.dp, frame)
         Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.mutedText)
     }

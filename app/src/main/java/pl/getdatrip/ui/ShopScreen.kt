@@ -84,6 +84,7 @@ fun ShopScreen(
         ) {
             item { ShopTitle(onBack) }
             item { PointsWallet(state.pointBalance, state.earnedPoints, state.discoveredCount) }
+            item { FrameShop(state) { selected -> buy { state.selectFrame(selected) } } }
             item { ShopSectionTitle(tr("Akcenty aplikacji", "App accents", "App-Akzente", "Colores de acento")) }
             item {
                 ShopGrid(premiumAppAccents) { accent, cardModifier ->

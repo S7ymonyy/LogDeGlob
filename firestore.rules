@@ -1,5 +1,17 @@
 rules_version = '2';
 
+// Android client models (default deny, Google sign-in).
+// profiles/{uid}: public-to-friends displayName (1..80), friendCode (fixed, 10 chars),
+// scores (bounded ints), optional photo (1..24576 bytes) and frame (known style).
+// codes/{friendCode}: immutable uid. friendLocations/{uid}: opted-in, coarse, expiring point.
+// friendships/{pair}: members (two UIDs), immutable invitation participants while accepted.
+// messages/{id}: senderUid, text <=1200, timestamps and one optional emoji per participant.
+// travelTeams/{id}: fixed title (1..48), owner UID, goal, createdAt, members (1..6),
+// players (map keyed by UID of opted-in members, server join date, name and personal count).
+// Team chat/{id}: immutable senderUid, profile name, text <=1200 and server time.
+// Only aggregated counts are shared. They are client-reported and grant no currency.
+// Closed team IDs are retained to prevent access to old messages by reusing the ID.
+
 // Accepted friendship documents can include one shared pinned message ID and one optional deletion
 // block per participant. The participants can change only their own block. Every message has an
 // immutable sender UID and creation timestamp and an optional edit timestamp after a sender edit.
@@ -53,13 +65,14 @@ service cloud.firestore {
     // Only the account owner and accepted friends can read the profile.
     function validProfile(data) {
       return data.keys().hasAll(['displayName', 'friendCode', 'score'])
-        && data.keys().hasOnly(['displayName', 'friendCode', 'score', 'scoreV11', 'scoreV12', 'photo'])
+        && data.keys().hasOnly(['displayName', 'friendCode', 'score', 'scoreV11', 'scoreV12', 'photo', 'frame'])
         && data.displayName is string
         && data.displayName.size() > 0 && data.displayName.size() <= 80
         && validCode(data.friendCode)
         && validScore(data.score)
         && (!('scoreV11' in data) || validScore(data.scoreV11))
         && (!('scoreV12' in data) || validScore(data.scoreV12))
+        && (!('frame' in data) || data.frame in ['Plain', 'Tide', 'Dusk', 'Solar', 'Poland'])
         && (!('photo' in data) || (data.photo is bytes && data.photo.size() > 0 && data.photo.size() <= 24576));
     }
 
@@ -113,11 +126,27 @@ service cloud.firestore {
 
     function validMessage(data) {
       return data.keys().hasAll(['senderUid', 'text', 'createdAt'])
-        && data.keys().hasOnly(['senderUid', 'text', 'createdAt', 'editedAt'])
+        && data.keys().hasOnly(['senderUid', 'text', 'createdAt', 'editedAt', 'senderEmoji', 'readerEmoji'])
         && validUid(data.senderUid)
         && data.text is string && data.text.size() > 0 && data.text.size() <= 1200
         && data.createdAt is timestamp
-        && (!('editedAt' in data) || data.editedAt == request.time);
+        && (!('editedAt' in data) || data.editedAt is timestamp)
+        && (!('senderEmoji' in data) || validEmoji(data.senderEmoji))
+        && (!('readerEmoji' in data) || validEmoji(data.readerEmoji));
+    }
+
+    function validEmoji(value) {
+      return value in ['❤️','👍','😂','😮','🔥'];
+    }
+
+    function validMessageEdit() {
+      let next = request.resource.data;
+      let changes = next.diff(resource.data).affectedKeys();
+      return (isSelf(resource.data.senderUid)
+        && changes.hasOnly(['text', 'editedAt']) && next.text != resource.data.text
+        && next.editedAt == request.time)
+        || (isSelf(resource.data.senderUid) && changes.hasOnly(['senderEmoji']))
+        || (request.auth.uid != resource.data.senderUid && changes.hasOnly(['readerEmoji']));
     }
 
     function canDeleteMessage(chatId, messageId) {
@@ -135,7 +164,7 @@ service cloud.firestore {
         && getAfter(codePath(request.resource.data.friendCode)).data.uid == uid;
       allow update: if isSelf(uid)
         && validProfile(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'scoreV11', 'scoreV12', 'displayName', 'photo'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'scoreV11', 'scoreV12', 'displayName', 'photo', 'frame'])
         && request.resource.data.score >= resource.data.score
         && (!('scoreV11' in resource.data) || (
           'scoreV11' in request.resource.data && request.resource.data.scoreV11 >= resource.data.scoreV11
@@ -176,6 +205,89 @@ service cloud.firestore {
       allow delete: if isSelf(uid);
     }
 
+    function teamPath(teamId) {
+      return /databases/$(database)/documents/travelTeams/$(teamId);
+    }
+
+    function isMember(team) {
+      return signedIn() && request.auth.uid in team.members;
+    }
+
+    function validTeam(d) {
+      return d.keys().hasAll(['owner','title','members','players','goal','createdAt'])
+        && d.keys().hasOnly(['owner','title','members','players','goal','createdAt','closed'])
+        && validUid(d.owner) && d.title is string && d.title.size() > 0 && d.title.size() <= 48
+        && d.goal is int && d.goal in [3,10,25,50,100] && d.createdAt is timestamp
+        && d.members is list && d.members.size() >= 1 && d.members.size() <= 6
+        && d.members[0] == d.owner && d.members.toSet().size() == d.members.size()
+        && d.players is map && d.players.keys().hasOnly(d.members)
+        && d.get('closed',false) is bool;
+    }
+
+    function friendAt(d,i) {
+      return d.members.size() <= i || (validUid(d.members[i]) && areFriends(d.owner,d.members[i]));
+    }
+
+    function validNewTeam(d) {
+      return isSelf(d.owner) && validTeam(d) && d.createdAt == request.time
+        && !('closed' in d) && d.players.size() == 0 && d.members.size() >= 2
+        && exists(profilePath(d.owner))
+        && friendAt(d,1) && friendAt(d,2) && friendAt(d,3) && friendAt(d,4) && friendAt(d,5);
+    }
+
+    function validDisplayName(uid,name) {
+      return name is string && name.size() > 0 && name.size() <= 80
+        && name == get(profilePath(uid)).data.displayName;
+    }
+
+    function validPlayer(d,uid) {
+      let player = d.players[uid];
+      let old = resource.data.players;
+      return player is map && player.keys().hasOnly(['name','count','since'])
+        && validDisplayName(uid,player.name)
+        && player.count is int && player.count >= 0 && player.count <= d.goal
+        && player.since is timestamp
+        && ((!(uid in old) && player.count == 0 && player.since == request.time)
+          || (uid in old && player.since == old[uid].since && player.count >= old[uid].count));
+    }
+
+    function validTeamChange(d,uid) {
+      let old = resource.data;
+      let fields = d.diff(old).affectedKeys();
+      let mine = d.players.diff(old.players).affectedKeys().hasOnly([uid]);
+      return !old.get('closed',false) && validTeam(d)
+        && ((fields.hasOnly(['players']) && mine && validPlayer(d,uid))
+          || (fields.hasOnly(['members','players']) && mine && uid != old.owner
+            && d.members == old.members.removeAll([uid]) && !(uid in d.players))
+          || (uid == old.owner && fields.hasOnly(['closed','members','players'])
+            && d.get('closed',false) && d.members == [uid] && d.players.size() == 0));
+    }
+
+    function canUseTeamChat(teamId) {
+      let team = get(teamPath(teamId)).data;
+      return isMember(team) && !team.get('closed',false);
+    }
+
+    function validTeamMessage(d) {
+      return d.keys().hasOnly(['senderUid','name','text','createdAt'])
+        && isSelf(d.senderUid) && validDisplayName(d.senderUid,d.name)
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 1200
+        && d.createdAt == request.time;
+    }
+
+    match /travelTeams/{teamId} {
+      allow get: if isMember(resource.data);
+      allow list: if isMember(resource.data) && request.query.limit != null && request.query.limit <= 50;
+      allow create: if signedIn() && teamId.matches('^[A-Za-z0-9]{20}$') && validNewTeam(request.resource.data);
+      allow update: if isMember(resource.data) && validTeamChange(request.resource.data, request.auth.uid);
+      match /chat/{messageId} {
+        allow get: if canUseTeamChat(teamId);
+        allow list: if canUseTeamChat(teamId) && request.query.limit != null && request.query.limit <= 50;
+        allow create: if canUseTeamChat(teamId) && messageId.matches('^[A-Za-z0-9]{20}$')
+          && validTeamMessage(request.resource.data);
+      }
+    }
+
     match /friendships/{id} {
       allow get: if signedIn() && request.auth.uid in resource.data.members;
       allow list: if signedIn() && request.auth.uid in resource.data.members
@@ -195,15 +307,11 @@ service cloud.firestore {
           && request.query.limit != null && request.query.limit <= 100;
         allow create: if isAcceptedParticipant(id)
           && validMessage(request.resource.data)
-          && !('editedAt' in request.resource.data)
+          && request.resource.data.keys().hasOnly(['senderUid','text','createdAt'])
           && isSelf(request.resource.data.senderUid)
           && request.resource.data.createdAt == request.time;
         allow update: if isAcceptedParticipant(id)
-          && isSelf(resource.data.senderUid)
-          && validMessage(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && request.resource.data.text != resource.data.text
-          && request.resource.data.editedAt == request.time;
+          && validMessage(request.resource.data) && validMessageEdit();
         allow delete: if canDeleteMessage(id, messageId);
       }
     }

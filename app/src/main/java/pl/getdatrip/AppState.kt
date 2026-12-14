@@ -31,6 +31,7 @@ import pl.getdatrip.data.DEVICE_PLACE_ID
 import pl.getdatrip.data.Forecast
 import pl.getdatrip.data.LOCALITY_ACCURACY_METERS
 import pl.getdatrip.data.LocationUnavailableException
+import pl.getdatrip.data.isRecentFix
 import pl.getdatrip.data.Place
 import pl.getdatrip.data.WeatherException
 import pl.getdatrip.data.WeatherRepository
@@ -41,7 +42,9 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         "getdatrip_preferences",
         Context.MODE_PRIVATE,
     )
-    private val placePhotos = PlacePhotoStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    internal val journal = TravelJournal(preferences)
+    internal val placePhotos = PlacePhotoStore(context.applicationContext)
     private var placePhotoAliases by mutableStateOf(readPlacePhotoAliases())
     private var selectedLanguage by mutableStateOf(readLanguage())
     val language: AppLanguage get() = selectedLanguage
@@ -97,6 +100,79 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     val savedPlaces: List<Place> get() = unlockedPlaces
     private var excludedPlaces = readPlaces(EXCLUDED_PLACES_KEY).orEmpty()
     private var discoveryHistory by mutableStateOf(readPlaces(SCORE_DISCOVERIES_KEY).orEmpty())
+    internal val verified get() = discoveryHistory
+    var wishlist by mutableStateOf(readPlaces("wishlist_v14").orEmpty())
+        private set
+    fun wished(place: Place) = wishlist.any { it.sameCity(place) }
+    fun toggleWish(place: Place) {
+        setWishes(if (wished(place)) wishlist.filterNot { it.sameCity(place) } else listOf(place.asSnapshot()) + wishlist)
+    }
+    private fun setWishes(wishes: List<Place>) {
+        wishlist = wishes
+        preferences.edit().putString("wishlist_v14", wishes.toJsonArray()).apply()
+        refreshWidgets()
+    }
+    internal fun refreshWidgets() = refreshTravelWidgets(appContext, this)
+    var frame by mutableStateOf(Frame.entries.find { it.name == preferences.getString("frame_v14", null) } ?: Frame.Plain)
+        private set
+    val frameConfigured get() = preferences.contains("frame_v14")
+    fun ownsFrame(value: Frame) = when(value) {
+        Frame.Plain -> true
+        Frame.Poland -> verified.mapNotNull(::province).distinct().size == 16
+        else -> value in store.frames
+    }
+    @Synchronized fun selectFrame(value: Frame): Boolean {
+        if (!ownsFrame(value) && (value == Frame.Poland || !purchase(FRAME_PRICE, store.copy(frames = store.frames + value)))) return false
+        frame = value
+        preferences.edit().putString("frame_v14", value.name).apply()
+        return true
+    }
+
+    var syncingOffline by mutableStateOf(false)
+        private set
+
+    internal fun saveOffline(fix: Location, credit: Boolean, explicit: Boolean): Boolean {
+        if (!fix.isRecentFix(60_000L, LOCALITY_ACCURACY_METERS)) return false
+        journal.enqueue(fix.latitude, fix.longitude, credit, explicit)
+        return true
+    }
+
+    private var lastOfflineTry: OfflineFix? = null
+    private var nextOfflineAttempt = 0L
+    internal fun retryOffline(force: Boolean = false) {
+        if (syncingOffline || journal.pending.isEmpty() || !hasNetwork(appContext)) return
+        if (!force && SystemClock.elapsedRealtimeNanos() < nextOfflineAttempt) return
+        syncingOffline = true
+        scope.launch {
+            try {
+                val queue = journal.pending
+                if (queue.isEmpty()) return@launch
+                val start = (queue.indexOf(lastOfflineTry) + 1) % queue.size
+                var resolvedAny = false
+                for (i in 0 until minOf(30,queue.size)) {
+                    val fix = queue[(start+i) % queue.size]
+                    if (fix !in journal.pending || !hasNetwork(appContext)) break
+                    lastOfflineTry = fix
+                    val resolved = try { repository.resolveQueued(fix.lat, fix.lon) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { null }
+                    ensureActive()
+                    if (fix !in journal.pending) break
+                    if (resolved != null && resolved.name != DEVICE_FALLBACK_NAME) {
+                        resolvedAny = true
+                        if (fix.explicit || !isExcluded(resolved)) {
+                            addUnlocked(resolved, fix.credit, !fix.credit, fix.at, fix.day)
+                        }
+                        journal.discard(fix)
+                    }
+                    if (journal.pending.isNotEmpty()) delay(1400)
+                }
+                nextOfflineAttempt = if (resolvedAny || journal.pending.isEmpty()) 0L
+                    else SystemClock.elapsedRealtimeNanos() + 120_000_000_000L
+            } finally { syncingOffline = false }
+        }
+    }
+
     val discoveredCount: Int get() = discoveryHistory.size
     val earnedPoints: Int get() = discoveredCount / DISCOVERIES_PER_POINT
     val pointBalance: Int get() = (earnedPoints - store.spentPoints).coerceAtLeast(0)
@@ -166,6 +242,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         if (selectedLanguage == language) return
 
         selectedLanguage = language
+        refreshWidgets()
         preferences.edit().putString("language", language.code).apply()
 
         val retryForecast = weatherError != null && forecast == null && selectedPlace != null
@@ -191,6 +268,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         if (selectedAccent == accent || !isAccentOwned(accent)) return
 
         selectedAccent = accent
+        refreshWidgets()
         preferences.edit().putString("accent", accent.name).apply()
     }
 
@@ -244,12 +322,14 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         }
 
         store = purchased
+        refreshWidgets()
         return true
     }
 
     private fun editStore(store: Store) = preferences.edit()
         .putInt(SCORE_SPENT_POINTS_KEY, store.spentPoints)
         .putStringSet("store_accents", store.accents.mapTo(mutableSetOf()) { it.name })
+        .putStringSet("store_frames_v14", store.frames.mapTo(mutableSetOf()) { it.name })
         .putStringSet(STORE_ICONS_KEY, store.icons.mapTo(mutableSetOf()) { it.name })
         .putBoolean("store_icon_pack", store.iconPackOwned)
 
@@ -412,6 +492,53 @@ class AppState private constructor(context: Context, private val scope: Coroutin
 
     fun addSaved(place: Place) = addUnlocked(place, manuallyAdded = true)
 
+    /** Bulk restores use the same GPS/alias checks as a single addition without scanning every pair. */
+    private inner class RestoreIndex(seed: List<Place>) {
+        val records = mutableListOf<Place>()
+        private val index = hashMapOf<String, MutableList<Place>>()
+        private val unknown = mutableListOf<Place>()
+
+        init { seed.forEach(::add) }
+
+        private fun keys(p: Place) = buildSet {
+            add("id:" + p.id)
+            val locality = p.localityId.ifBlank { p.id.takeIf { it.toLongOrNull() != null }.orEmpty() }
+            if (locality.isNotBlank()) add("town:" + locality)
+            add("geo:" + p.latitude + ":" + p.longitude)
+            add("name:" + normalizeCity(p.name))
+            p.localityAliases.forEach { add("name:" + normalizeCity(it)) }
+        }
+
+        fun add(p: Place) {
+            records.add(p)
+            if (p.name == DEVICE_FALLBACK_NAME) unknown.add(p)
+            keys(p).forEach { index.getOrPut(it) { mutableListOf() }.add(p) }
+        }
+
+        fun find(p: Place): Place? {
+            if (p.name == DEVICE_FALLBACK_NAME) return records.firstOrNull { it.sameCity(p) }
+            keys(p).forEach { key -> index[key]?.firstOrNull { it.sameCity(p) }?.let { return it } }
+            return unknown.firstOrNull { it.sameCity(p) }
+        }
+    }
+
+    internal fun mergeImported(places: List<Place>, wishes: List<Place>): List<String> {
+        val merged = RestoreIndex(unlockedPlaces)
+        val ids = places.map { imported ->
+            val saved = merged.find(imported) ?: imported.copy(manuallyAdded = true).also(merged::add)
+            saved.id
+        }
+        val exclusions = if (excludedPlaces.isEmpty()) excludedPlaces else {
+            val imported = RestoreIndex(places)
+            excludedPlaces.filter { imported.find(it) == null }
+        }
+        val planned = RestoreIndex(wishlist)
+        wishes.forEach { p -> if (planned.find(p) == null) planned.add(p) }
+        writePlaceCollections(merged.records,exclusions)
+        setWishes(planned.records)
+        return ids
+    }
+
     fun removeSaved(place: Place) = removeUnlocked(place)
 
     fun savedPhotoPlace(place: Place): Place? = unlockedPlaces.firstOrNull { it.id == place.id }
@@ -436,9 +563,10 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         return placePhotos.remove(photoPlaceIds(saved.id), photo.id)
     }
 
-    private fun photoPlaceIds(placeId: String): Set<String> = placePhotoAliases[placeId].orEmpty() + placeId
+    internal fun photoPlaceIds(placeId: String): Set<String> = placePhotoAliases[placeId].orEmpty() + placeId
 
-    private fun addUnlocked(place: Place, creditVisit: Boolean = false, manuallyAdded: Boolean = false) {
+    private fun addUnlocked(place: Place, creditVisit: Boolean = false, manuallyAdded: Boolean = false,
+                            at: Long = System.currentTimeMillis(), day: Int = localDay(at)) {
         val candidate = place.copy(manuallyAdded = manuallyAdded || place.manuallyAdded)
         val matchingIndices = unlockedPlaces.indices.filter { unlockedPlaces[it].sameCity(candidate) }
         val existingIndex = matchingIndices.firstOrNull()
@@ -464,6 +592,12 @@ class AppState private constructor(context: Context, private val scope: Coroutin
             }
         }
         val discoveries = if (creditVisit) historyWithVisit(candidate) else discoveryHistory
+        val previousVisits = journal.visits
+        val previousDiscoveries = discoveryHistory
+        if (creditVisit && candidate.name != DEVICE_FALLBACK_NAME) {
+            discoveries.firstOrNull { it.sameCity(candidate) }?.let { journal.record(it.id, at, day) }
+            if (wished(candidate)) setWishes(wishlist.filterNot { it.sameCity(candidate) })
+        }
         val mergedIds = matchingIndices.map { unlockedPlaces[it].id } + archivedMatches.map { it.id }
         writePlaceCollections(
             places,
@@ -471,6 +605,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
             discoveries,
             photoAliases = mergePhotoAliases(discovered.id, mergedIds),
         )
+        if (journal.visits !== previousVisits && previousDiscoveries === discoveries) refreshWidgets()
     }
 
     private fun historyWithVisit(place: Place): List<Place> {
@@ -546,6 +681,12 @@ class AppState private constructor(context: Context, private val scope: Coroutin
                 val place = repository.resolvePlace(location)
                 ensureActive()
                 if (place.name == DEVICE_FALLBACK_NAME) {
+                    if (saveOffline(location, creditAfterLocation, true)) {
+                        locationError = language.text("Pozycja zapisana. Ustalimy nazwę po odzyskaniu połączenia.",
+                            "Location saved. We’ll retry when online.", "Standort gespeichert. Wir versuchen es später erneut.",
+                            "Ubicación guardada. Lo intentaremos al recuperar la conexión.")
+                        return@launch
+                    }
                     if (devicePlace == null) writeDevicePlace(place)
                     locationError = if (!location.hasAccuracy() || location.accuracy > LOCALITY_ACCURACY_METERS) language.text(
                         "Nie udało się ustalić miejscowości. Włącz dokładną lokalizację i spróbuj ponownie.",
@@ -742,6 +883,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         excludedPlaces = exclusions
         discoveryHistory = discoveries
         placePhotoAliases = photoAliases
+        refreshWidgets()
     }
 
     private fun readPlacePhotoAliases(): Map<String, Set<String>> {
@@ -801,6 +943,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
             accents = ownedAccents,
             icons = ownedIcons,
             iconPackOwned = stored["store_icon_pack"] == true,
+            frames = Frame.entries.filter { it.name in (stored["store_frames_v14"] as? Set<*> ?: emptySet<String>()) }.toSet(),
         )
     }
 
@@ -834,7 +977,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
 
     private fun isExcluded(place: Place): Boolean = excludedPlaces.any { it.sameCity(place) }
 
-    private fun JSONObject.toPlace(): Place? {
+    internal fun JSONObject.toPlace(): Place? {
         val id = optString("id")
         val name = optString("name")
         val latitude = optDouble("latitude")
@@ -859,7 +1002,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         )
     }
 
-    private fun Place.toJson(): JSONObject = JSONObject()
+    internal fun Place.toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("name", name)
         .put("latitude", latitude)
@@ -872,7 +1015,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         .put("manuallyAdded", manuallyAdded)
         .put("localityAliases", JSONArray(localityAliases))
 
-    private fun List<Place>.toJsonArray(): String = JSONArray().also { entries ->
+    internal fun List<Place>.toJsonArray(): String = JSONArray().also { entries ->
         forEach { entries.put(it.toJson()) }
     }.toString()
 
@@ -900,7 +1043,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         )
     }
 
-    private fun Place.sameCity(place: Place): Boolean {
+    internal fun Place.sameCity(place: Place): Boolean {
         if (id == place.id && id != DEVICE_PLACE_ID) return true
         if (countryCode.isNotBlank() && place.countryCode.isNotBlank() && countryCode != place.countryCode) {
             return false
@@ -977,6 +1120,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         val accents: Set<AppAccent>,
         val icons: Set<GlobeIcon>,
         val iconPackOwned: Boolean,
+        val frames: Set<Frame>,
     )
 
     companion object {

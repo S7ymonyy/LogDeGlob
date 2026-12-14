@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
@@ -115,7 +116,7 @@ internal fun GlobeBackdrop(accent: AppAccent, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun GlobeIntro(accent: AppAccent, onFinished: () -> Unit) {
+internal fun GlobeIntro(accent: AppAccent, orbit: Boolean, onFinished: () -> Unit) {
     val motion = LocalAppMotion.current
     val colors = GetDaTripDesign.colors
     val dark = GetDaTripDesign.darkTheme
@@ -171,7 +172,14 @@ internal fun GlobeIntro(accent: AppAccent, onFinished: () -> Unit) {
                 val reveal = smooth(0f, 0.15f, time) * fade
                 val drift = (1f - smooth(0.06f, 0.50f, time)) * radius * 0.46f
                 val finishTone = smooth(0.66f, 0.83f, time)
-                globeLines.forEachIndexed { index, line ->
+                if (orbit) {
+                    val settle = smooth(0.05f,0.78f,time)
+                    rotate((1f-settle)*-260f,center) {
+                        drawGlobe(path,center,radius*(0.2f+0.8f*settle),globeInk,reveal)
+                        drawCircle(globeInk,radius*(1.55f-.34f*settle),center,alpha=reveal*(1f-settle),style=Stroke(radius*.032f))
+                        drawCircle(ribbonTints[3],radius*.095f,Offset(center.x+radius*1.35f,center.y),alpha=reveal*(1f-settle))
+                    }
+                } else globeLines.forEachIndexed { index, line ->
                     val delay = index * 0.027f
                     val settle = smooth(0.18f + delay, 0.63f + delay, time)
                     val thickness = radius * mix(0.148f, if (index in 1..5) 0.044f else 0.055f, settle)
@@ -184,7 +192,7 @@ internal fun GlobeIntro(accent: AppAccent, onFinished: () -> Unit) {
                     )
                 }
                 val dot = smooth(0.66f, 0.80f, time)
-                if (dot > 0f) drawCircle(
+                if (!orbit && dot > 0f) drawCircle(
                     lerp(globeInk, if (dark) Color.White else accent.container, 0.25f),
                     radius * 0.145f * dot,
                     Offset(center.x + radius * 0.91f, center.y - radius * 0.97f),

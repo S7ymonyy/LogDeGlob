@@ -48,6 +48,7 @@ data class SocialProfile(
     val friendCode: String,
     val score: Int,
     val photo: Blob? = null,
+    val frame: Frame = Frame.Plain,
 )
 
 data class SocialFriend(
@@ -56,6 +57,7 @@ data class SocialFriend(
     val score: Int,
     val friendshipId: String,
     val photo: Blob?,
+    val frame: Frame = Frame.Plain,
 )
 
 data class SocialInvitation(val id: String, val senderName: String)
@@ -66,6 +68,8 @@ data class SocialMessage(
     val text: String,
     val sentAtMillis: Long?,
     val editedAtMillis: Long? = null,
+    val senderEmoji: String? = null,
+    val readerEmoji: String? = null,
 )
 
 @Stable
@@ -78,7 +82,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
     private val webClientId = readWebClientId()
     private val auth = firebase?.takeIf { webClientId.isNotBlank() }
         ?.let { runCatching { FirebaseAuth.getInstance(it) }.getOrNull() }
-    private val database = firebase?.takeIf { auth != null }
+    internal val database = firebase?.takeIf { auth != null }
         ?.let { runCatching { FirebaseFirestore.getInstance(it) }.getOrNull() }
 
     val configured: Boolean get() = auth != null && database != null
@@ -287,6 +291,30 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
     fun accept(invitation: SocialInvitation) = respond(invitation, ACCEPTED)
 
     fun decline(invitation: SocialInvitation) = respond(invitation, DECLINED)
+
+    fun syncFrame(frame: Frame) {
+        val me=profile ?: return
+        val cloud=database ?: return
+        if (me.frame==frame) return
+        runAction({text("Nie udało się zapisać ramki w profilu.", "Could not sync profile frame.",
+            "Rahmen konnte nicht gespeichert werden.", "No se pudo guardar el marco.")}) {
+            if (accountUid==me.uid) cloud.collection(PROFILES).document(me.uid).update("frame",frame.name).await()
+        }
+    }
+
+    fun react(message: SocialMessage, emoji: String) {
+        val me = profile ?: return
+        val friend = activeFriend ?: return
+        val cloud = database ?: return
+        if (loading || message !in messages || emoji !in listOf("❤️","👍","😂","😮","🔥")) return
+        val own = message.senderUid==me.uid
+        val field=if (own) "senderEmoji" else "readerEmoji"
+        val previous=if (own) message.senderEmoji else message.readerEmoji
+        runAction({text("Nie udało się zapisać reakcji.", "Could not save reaction.", "Reaktion fehlgeschlagen.", "No se pudo guardar la reacción.")}) {
+            cloud.collection(FRIENDSHIPS).document(friend.friendshipId).collection(MESSAGES)
+                .document(message.id).update(field,if (emoji==previous) FieldValue.delete() else emoji).await()
+        }
+    }
 
     fun openChat(friend: SocialFriend) {
         if (friend.friendshipId !in friendProfiles || accountUid == null) return
@@ -649,7 +677,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
                 } else {
                     val displayName = snapshot?.getString("displayName") ?: return@addSnapshotListener
                     val score = snapshot.leaderboardScore()
-                    friendProfiles[friendship.id] = SocialFriend(friendUid, displayName, score, friendship.id, snapshot.getBlob("photo"))
+                    friendProfiles[friendship.id] = SocialFriend(friendUid, displayName, score, friendship.id, snapshot.getBlob("photo"), snapshot.toFrame())
                     publishFriends()
                 }
             }
@@ -712,10 +740,12 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         }
     }
 
+    private fun DocumentSnapshot.toFrame() = Frame.entries.firstOrNull { it.name == getString("frame") } ?: Frame.Plain
+
     private fun DocumentSnapshot.toProfile(): SocialProfile? {
         val name = getString("displayName") ?: return null
         val code = getString("friendCode") ?: return null
-        return SocialProfile(id, name, code, leaderboardScore(), getBlob("photo"))
+        return SocialProfile(id, name, code, leaderboardScore(), getBlob("photo"), toFrame())
     }
 
     private fun DocumentSnapshot.leaderboardScore(): Int =
@@ -743,7 +773,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         val text = getString("text") ?: return null
         val timestamp = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
         val edited = getTimestamp("editedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        return SocialMessage(id, sender, text, timestamp?.toDate()?.time, edited?.toDate()?.time)
+        return SocialMessage(id, sender, text, timestamp?.toDate()?.time, edited?.toDate()?.time, getString("senderEmoji"), getString("readerEmoji"))
     }
 
     @SuppressLint("DiscouragedApi")

@@ -159,6 +159,7 @@ class LocationTrackingService : Service() {
             ) continue
             if (!state.autoAddPlaces) return
 
+            state.retryOffline()
             attemptedLocation = fix
             attemptedAt = SystemClock.elapsedRealtime()
             retryNeeded = true
@@ -167,6 +168,7 @@ class LocationTrackingService : Service() {
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
+                if (state.autoAddPlaces) state.saveOffline(fix, credit = true, explicit = false)
                 continue
             }
             currentCoroutineContext().ensureActive()
@@ -176,8 +178,9 @@ class LocationTrackingService : Service() {
                 resolvedLocation = fix
                 retryNeeded = false
                 state.onTrackedPlace(place)
-            } else if (state.devicePlace == null) {
-                state.onTrackedPlace(place)
+            } else {
+                state.saveOffline(fix, credit = true, explicit = false)
+                if (state.devicePlace == null) state.onTrackedPlace(place)
             }
         }
     }

@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/travel_widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:gravity="center_vertical" android:orientation="vertical" android:padding="14dp">
+    <TextView android:id="@+id/widget_caption" android:text="LogDeGlobe" android:textStyle="bold" android:textColor="#D0B7FD" android:textSize="12sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_value" android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="22sp" android:maxLines="1" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+    <TextView android:id="@+id/widget_detail" android:textColor="#E1DEEE" android:textSize="14sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>

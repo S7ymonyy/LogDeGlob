@@ -243,6 +243,15 @@ class WeatherRepository(
                 }
             }
         }
+        return resolvedSnapshot(latitude, longitude, geography)
+    }
+
+    // Only the private queue of previously validated fixes may use this path.
+    internal suspend fun resolveQueued(lat: Double, lon: Double): Place = localityLookup.withLock {
+        resolvedSnapshot(lat, lon, resolveGeography(lat, lon))
+    }
+
+    private fun resolvedSnapshot(latitude: Double, longitude: Double, geography: Geography?): Place {
         val name = geography?.city ?: DEVICE_FALLBACK_NAME
         return Place(
             id = DEVICE_PLACE_ID,

@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Destination { Home, Places, Weather, Gallery, Settings, Map, Profile, Messages, Shop, Leaderboard }
+private enum class Destination { Home, Places, Weather, Gallery, Settings, Map, Profile, Messages, Shop, Leaderboard, Journal, Teams }
 private enum class LocationAction { AddPlace, AddPlaceWithoutPoints, EnableAutomaticAdding, ShowDistances, ShowMapLocation, ShareLocation }
 
 private enum class MainTab(
@@ -150,11 +150,34 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
             social.close()
         }
     }
+    LaunchedEffect(social.profile?.uid, state.frame) {
+        if (social.profile != null && (state.frame != Frame.Plain || state.frameConfigured)) social.syncFrame(state.frame)
+    }
     LaunchedEffect(social, state.earnedPoints) { social.syncScore(state.earnedPoints) }
     LaunchedEffect(social.profile, social.friends) { friendLocations.updateFriends(social.profile, social.friends) }
     LaunchedEffect(state.appIcon) { applyLauncherIcon(activity, state.appIcon) }
 
-    var destination by rememberSaveable { mutableStateOf(Destination.Home) }
+    val fromWidget = activity.intent?.action in setOf("pl.getdatrip.PLANS", "pl.getdatrip.BOOK")
+    var destination by rememberSaveable { mutableStateOf(if (fromWidget) Destination.Journal else Destination.Home) }
+    var journalPage by rememberSaveable { mutableStateOf(if (activity.intent?.action == "pl.getdatrip.PLANS") 2 else 0) }
+    var travelOrigin by rememberSaveable { mutableStateOf(Destination.Home) }
+    val openJournal: () -> Unit = {
+        travelOrigin = destination
+        journalPage = 0
+        destination = Destination.Journal
+    }
+    val openTeams: () -> Unit = {
+        travelOrigin = destination
+        destination = Destination.Teams
+    }
+    LaunchedEffect(activity, state) {
+        activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                state.retryOffline()
+                delay(if (state.journal.pending.isEmpty()) 30_000L else 12_000L)
+            }
+        }
+    }
     var weatherOrigin by rememberSaveable { mutableStateOf(Destination.Home) }
     var galleryOrigin by rememberSaveable { mutableStateOf(Destination.Home) }
     var galleryPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -261,6 +284,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
 
     val goBack: () -> Unit = {
         destination = when (destination) {
+            Destination.Journal, Destination.Teams -> travelOrigin
             Destination.Weather -> weatherOrigin
             Destination.Gallery -> galleryOrigin
             Destination.Shop -> shopOrigin
@@ -269,7 +293,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
         }
     }
     val onPlace: (Place) -> Unit = { place ->
-        weatherOrigin = if (destination == Destination.Map) Destination.Map else Destination.Home
+        weatherOrigin = if (destination in setOf(Destination.Map, Destination.Journal)) destination else Destination.Home
         state.selectPlace(place)
         destination = Destination.Weather
     }
@@ -349,7 +373,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
     }
     val motion = LocalAppMotion.current
     var introPlayed by rememberSaveable { mutableStateOf(false) }
-    var showIntro by remember { mutableStateOf(!introPlayed && motion.enabled) }
+    var showIntro by remember { mutableStateOf(!introPlayed && motion.enabled && state.journal.intro != Startup.Off && !fromWidget) }
     LaunchedEffect(Unit) { introPlayed = true }
     LaunchedEffect(motion.enabled) { if (!motion.enabled) showIntro = false }
     BackHandler(enabled = showIntro) { showIntro = false }
@@ -374,7 +398,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
     ) {
         val colors = GetDaTripDesign.colors
         Surface(modifier = Modifier.fillMaxSize().then(dismissIntro), color = colors.canvas, contentColor = colors.text) {
-            if (destination != Destination.Map) GlobeBackdrop(state.accent, Modifier.fillMaxSize())
+            if (destination != Destination.Map) pl.getdatrip.ui.TravelBackdrop(state)
             val selected = when (destination) {
                 Destination.Places -> Destination.Home
                 Destination.Weather -> weatherOrigin
@@ -396,7 +420,12 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                 Box(Modifier.fillMaxSize().then(entranceModifier)) {
                     pages.SaveableStateProvider(destination.name) {
                         when (destination) {
+                            Destination.Journal -> pl.getdatrip.ui.TravelScreen(
+                                state, journalPage, { journalPage = it }, goBack, onPlace, onGallery, showShop
+                            )
+                            Destination.Teams -> pl.getdatrip.ui.TeamScreen(social, state, goBack)
                             Destination.Home -> HomeScreen(
+                                onJournal = openJournal,
                                 state = state,
                                 onAdd = showAdd,
                                 onRefresh = onLocation,
@@ -460,6 +489,8 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                                 navigationClearance = navigationClearance,
                             )
                             Destination.Profile -> ProfileScreen(
+                                onJournal = openJournal,
+                                onTeams = openTeams,
                                 social = social,
                                 onShop = showShop,
                                 onLeaderboard = showLeaderboard,
@@ -470,6 +501,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                                 navigationClearance = navigationClearance,
                             )
                             Destination.Messages -> MessagesScreen(
+                                onTeams = openTeams,
                                 social = social,
                                 navigationClearance = navigationClearance,
                             )
@@ -487,7 +519,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                     }
                 }
             }
-            if (showIntro && motion.enabled) GlobeIntro(state.accent) { showIntro = false }
+            if (showIntro && motion.enabled) GlobeIntro(state.accent, state.journal.intro == Startup.Orbit) { showIntro = false }
         }
         if (showPermissionDialog) {
             val addingPlace = locationAction == LocationAction.AddPlace || locationAction == LocationAction.AddPlaceWithoutPoints
