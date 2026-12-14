@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ImageNotSupported
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -227,7 +226,7 @@ internal fun PlaceGalleryScreen(state: AppState, place: Place, onBack: () -> Uni
                         photo = photo,
                         thumbnail = true,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                            .clip(RoundedCornerShape(17.dp))
+                            .softPress().clip(RoundedCornerShape(17.dp))
                             .clickable(role = Role.Button, onClickLabel = label) {
                                 previewMessage = null
                                 previewId = photo.id
@@ -254,7 +253,7 @@ internal fun PlaceGalleryScreen(state: AppState, place: Place, onBack: () -> Uni
 
     val pendingDelete = photos.firstOrNull { it.id == deleteId }
     if (pendingDelete != null) {
-        AlertDialog(
+        TripDialog(
             onDismissRequest = { deleteId = null },
             title = { Text(tr("Usunąć zdjęcie?", "Delete photo?", "Foto löschen?", "¿Eliminar la foto?")) },
             text = { Text(tr("Kopia w LogDeGlobe zostanie usunięta.", "The copy in LogDeGlobe will be deleted.", "Die Kopie in LogDeGlobe wird gelöscht.", "Se eliminará la copia en LogDeGlobe.")) },
@@ -299,7 +298,7 @@ private fun PhotoPreview(
             val width = maxWidth.coerceAtMost(720.dp)
             val aspect = photo.height.toFloat() / photo.width.coerceAtLeast(1)
             val displayHeight = (width * aspect).coerceIn(75.dp, (maxHeight - 80.dp).coerceAtLeast(75.dp))
-            Surface(shape = RoundedCornerShape(23.dp), modifier = Modifier.widthIn(max = width).fillMaxWidth(), color = colors.card) {
+            Surface(shape = RoundedCornerShape(23.dp), modifier = Modifier.widthIn(max = width).fillMaxWidth().menuSurface(RoundedCornerShape(23.dp)), color = androidx.compose.ui.graphics.Color.Transparent, contentColor=colors.text) {
                 Column {
                     Row(
                         Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
@@ -336,7 +335,7 @@ private fun GalleryImage(photo: PlacePhoto, thumbnail: Boolean, modifier: Modifi
             Image(
                 bitmap = bitmap,
                 contentDescription = if (thumbnail) null else tr("Podgląd zdjęcia", "Photo preview", "Fotovorschau", "Vista previa de la foto"),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().opening(),
                 contentScale = if (thumbnail) ContentScale.Crop else ContentScale.Fit,
             )
         } else if (image != null) {

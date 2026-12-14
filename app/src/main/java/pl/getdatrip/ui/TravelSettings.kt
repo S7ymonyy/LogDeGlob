@@ -32,7 +32,7 @@ import pl.getdatrip.ui.theme.*
     val c=GetDaTripDesign.colors
     val motion=LocalAppMotion.current
     when(style) {
-        Backdrop.Stripes -> GlobeBackdrop(state.accent,Modifier.fillMaxSize())
+        Backdrop.Stripes -> Unit
         Backdrop.Photo -> {
             val image by produceState<ImageBitmap?>(null,state.journal.wallpaperVersion) {
                 value=withContext(Dispatchers.IO) {
@@ -62,6 +62,7 @@ import pl.getdatrip.ui.theme.*
             }
         }
     }
+    GlobeBackdrop(state.accent,Modifier.fillMaxSize(),overlay=style!=Backdrop.Stripes)
 }
 
 @Composable internal fun StyleSettings(state: AppState) {
@@ -151,7 +152,7 @@ import pl.getdatrip.ui.theme.*
         if(status.isNotEmpty()) Text(status)
     } }
     pending?.let { file ->
-        AlertDialog(onDismissRequest={pending=null},title={Text(word("Połączyć dane?","Merge data?"))},
+        TripDialog(onDismissRequest={pending=null},title={Text(word("Połączyć dane?","Merge data?"))},
             text={Text(word("Nowe miejsca i zdjęcia zostaną dodane do obecnych. Import nie przyznaje punktów.",
                 "New places and photos will be added to your collection. Imports do not award points."))},
             confirmButton={ TextButton({ pending=null;transfer(file,true) }) { Text(word("Połącz","Merge")) }},
@@ -181,12 +182,13 @@ import pl.getdatrip.ui.theme.*
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 FrameRing(frame) { Icon(Icons.Rounded.Person,null,Modifier.size(29.dp)) }
                 Text(names[frame.ordinal],Modifier.weight(1f))
-                FilledTonalButton({onPick(frame)},enabled=!selected && (owned || (frame!=Frame.Poland && state.pointBalance>=FRAME_PRICE))) {
+                if (!owned && frame!=Frame.Poland && state.prices.frame<FRAME_PRICE) OldPrice(FRAME_PRICE)
+                FilledTonalButton({onPick(frame)},enabled=!selected && (owned || (frame!=Frame.Poland && state.pointBalance>=state.prices.frame))) {
                     Text(when {
                         selected -> "✓"
                         owned -> word("Wybierz","Select")
                         frame==Frame.Poland -> "${state.verified.mapNotNull(::province).distinct().size}/16"
-                        else -> "$FRAME_PRICE "+word("pkt","pts")
+                        else -> "${state.prices.frame} "+word("pkt","pts")
                     })
                 }
             }

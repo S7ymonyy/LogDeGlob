@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Toll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -64,6 +63,10 @@ import pl.getdatrip.R
 import pl.getdatrip.data.Place
 import pl.getdatrip.ui.theme.GetDaTripDesign
 import pl.getdatrip.ui.theme.LocalAppMotion
+import pl.getdatrip.ui.theme.LocalRefreshWave
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.platform.LocalView
 import pl.getdatrip.ui.theme.tripSurface
 import java.text.NumberFormat
 import java.util.Locale
@@ -181,7 +184,7 @@ fun HomeScreen(
     val removalPlace = places.firstOrNull { it.id == removalPlaceId }
     if (removalPlace != null) {
         val placeName = removalPlace.displayName(language)
-        AlertDialog(
+        TripDialog(
             onDismissRequest = { removalPlaceId = null },
             title = { Text(tr("Usunąć $placeName?", "Remove $placeName?", "$placeName entfernen?", "¿Eliminar $placeName?")) },
             text = {
@@ -243,7 +246,8 @@ private fun HomeActions(
     val glassEnabled = GetDaTripDesign.liquidGlass
     val transparency = GetDaTripDesign.glassTransparency
     val target = if (glassEnabled) 1f else 0f
-    val animateMerge = motion.enabled && !motion.lightweight
+    val animateMerge = motion.enabled
+    val wave = LocalRefreshWave.current
     var previousGlass by rememberSaveable { mutableStateOf(false) }
     val merge = remember { Animatable(if (previousGlass) 1f else 0f) }
     LaunchedEffect(glassEnabled, animateMerge, motion.speed) {
@@ -294,7 +298,7 @@ private fun HomeActions(
         ) {
             IconButton(
                 onClick = onAdd,
-                modifier = button.background(scheme.primaryContainer.copy(alpha = 1f - progress)),
+                modifier = button.softPress().background(scheme.primaryContainer.copy(alpha = 1f - progress)),
             ) {
                 Icon(
                     Icons.Filled.Add,
@@ -306,7 +310,14 @@ private fun HomeActions(
             IconButton(
                 onClick = onRefresh,
                 enabled = !refreshing,
-                modifier = button.background(colors.accent.copy(alpha = 1f - progress)),
+                modifier = button.onGloballyPositioned { wave.source=it.boundsInWindow().center }
+                    .graphicsLayer {
+                        val t=wave.progress.value
+                        val beat=kotlin.math.sin(t*3.141593f)
+                        scaleX=1f+.13f*beat
+                        scaleY=scaleX
+                        rotationZ=if(!refreshing) 360f*t else 0f
+                    }.background(colors.accent.copy(alpha = 1f - progress)),
             ) {
                 LocationActionContent(refreshing, lerp(colors.accentInk, colors.accent, progress))
             }
@@ -343,7 +354,15 @@ private fun HomePlaceCard(
     val language = LocalAppLanguage.current
     val placeName = place.displayName(language)
     val shape = RoundedCornerShape(20.dp)
-    val card = Modifier.tripSurface(shape)
+    val wave=LocalRefreshWave.current
+    val view=LocalView.current
+    val rowCenter=remember { floatArrayOf(.43f) }
+    val card = Modifier.onGloballyPositioned {
+        rowCenter[0]=(it.boundsInWindow().center.y / view.height.coerceAtLeast(1)).coerceIn(.08f,.94f)
+    }.softPress().graphicsLayer {
+        val t=(wave.progress.value*1.72f-(1f-rowCenter[0])*.72f).coerceIn(0f,1f)
+        translationY=-4.dp.toPx()*kotlin.math.sin(t*3.141593f)
+    }.tripSurface(shape)
     val sourceLabel = if (place.manuallyAdded) tr(
         "Dodane ręcznie", "Added manually", "Manuell hinzugefügt", "Añadida manualmente",
     ) else null
@@ -355,7 +374,7 @@ private fun HomePlaceCard(
             .then(card)
             .combinedClickable(
                 role = Role.Button,
-                onClick = onOpen,
+                onClick = {wave.placeAnchor=rowCenter[0]; onOpen()},
                 onLongClickLabel = tr(
                     "Usuń $placeName z listy",
                     "Remove $placeName from the list",

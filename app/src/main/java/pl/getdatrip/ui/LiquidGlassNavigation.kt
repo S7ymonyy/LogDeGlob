@@ -71,7 +71,7 @@ internal fun LiquidGlassNavigation(
 
     val colors = GetDaTripDesign.colors
     val motion = LocalAppMotion.current
-    val animateLens = motion.enabled && !motion.lightweight
+    val animateLens = motion.enabled
     val transparency = GetDaTripDesign.glassTransparency
     val lensDepth = lerp(colors.canvas, colors.accent, 0.24f)
     BoxWithConstraints(
@@ -152,7 +152,7 @@ internal fun LiquidGlassNavigation(
                         imageVector = icons[index],
                         contentDescription = null,
                         tint = contentColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(22.dp).popOnChange(selected),
                     )
                     Text(
                         text = labels[index],

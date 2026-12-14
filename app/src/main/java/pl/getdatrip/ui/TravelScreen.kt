@@ -53,7 +53,7 @@ import java.util.Locale
     val colors = GetDaTripDesign.colors
     val day = localDay()
     val stats = remember(state.verified,state.journal.visits,day) { TravelStats(state.verified,state.journal.visits,day) }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp))
+    Row(Modifier.fillMaxWidth().softPress().clip(RoundedCornerShape(23.dp))
         .background(Brush.linearGradient(listOf(colors.accent.copy(.18f),colors.mint.copy(.10f))))
         .clickable(onClick=open).padding(14.dp), verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(13.dp)) {
@@ -97,7 +97,7 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
             }
         }
         key(page) {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding=PaddingValues(16.dp,8.dp,16.dp,48.dp),
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).opening(), contentPadding=PaddingValues(16.dp,8.dp,16.dp,48.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 if (state.journal.pending.isNotEmpty() && page == 0) item { OfflineQueue(state) }
                 when (page) {
@@ -170,8 +170,8 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
     }
     stamp?.let { stats.index[it] }?.let { p ->
         val visits = stats.dates[p.id].orEmpty().sortedByDescending { it.at }
-        AlertDialog(onDismissRequest={ stamp=null },title={Text(p.name)},text={
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+        TripDialog(onDismissRequest={ stamp=null },title={Text(p.name)},text={
+            Column {
                 Muted(p.displayCountry(state.language))
                 Text(word("Dni z wizytą","Days visited")+" · ${visits.size}")
                 visits.forEach { Text(dateLabel(it.day),Modifier.padding(top=6.dp)) }
@@ -201,7 +201,7 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
 
 @Composable internal fun WishButton(state: AppState,p: Place) {
     val on=state.wished(p)
-    IconButton(onClick={state.toggleWish(p)}) {
+    IconButton(onClick={state.toggleWish(p)},modifier=Modifier.popOnChange(on)) {
         Icon(if (on) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
             if (on) word("Usuń z planów","Remove from wishlist") else word("Chcę odwiedzić","Wishlist"),
             tint=GetDaTripDesign.colors.accent)
@@ -239,7 +239,7 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
 @Composable private fun StampCard(p: Place, day: Int?, flags: Boolean, click: () -> Unit) {
     val c = GetDaTripDesign.colors
     val color = if (p.id.hashCode()%2==0) c.accent else if (GetDaTripDesign.darkTheme) c.mint else c.text
-    Column(Modifier.fillMaxWidth().tripSurface(RoundedCornerShape(24.dp)).clickable(onClick=click).padding(14.dp),
+    Column(Modifier.fillMaxWidth().softPress().tripSurface(RoundedCornerShape(24.dp)).clickable(onClick=click).padding(14.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
         Box(Modifier.rotate(if (p.id.hashCode()%2==0) -7f else 6f).size(72.dp)
             .border(1.6.dp,color,CircleShape).padding(4.dp).border(.7.dp,color.copy(.65f),CircleShape),contentAlignment=Alignment.Center) {
@@ -265,10 +265,12 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
         }
         Panel {
             Text(word("Odznaki","Badges"),style=MaterialTheme.typography.titleLarge)
-            listOf(10,50,100,1000).forEachIndexed { index, goal ->
+            placeBadges.forEachIndexed { index, goal ->
                 val name = listOf(word("Odkrywca","Explorer"),word("Wędrowiec","Wanderer"),word("Globetrotter","Globetrotter"),
                     word("Legenda","Legend"))[index]
                 Goal(name,stats.places.size,goal,"")
+                Muted(word("Ikona","Icon")+" · ${BadgePrices(goal,1).icon} "+word("pkt","pts")+
+                    if(index==0) "   ·   "+word("Ramka","Frame")+" · 1 "+word("pkt","pts") else "")
             }
         }
         Panel {
@@ -308,7 +310,7 @@ private fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, d
             TextButton({confirm=true}) { Text(word("Wyczyść","Clear")) }
         }
     }
-    if (confirm) AlertDialog(onDismissRequest={confirm=false},title={Text(word("Usunąć oczekujące pozycje?","Delete pending locations?"))},
+    if (confirm) TripDialog(onDismissRequest={confirm=false},title={Text(word("Usunąć oczekujące pozycje?","Delete pending locations?"))},
         confirmButton={TextButton({state.journal.clearQueue();confirm=false}) {Text(word("Usuń","Delete"))}},
         dismissButton={TextButton({confirm=false}) {Text(word("Anuluj","Cancel"))}})
 }

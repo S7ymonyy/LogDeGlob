@@ -1,6 +1,7 @@
 package pl.getdatrip
 
 import android.Manifest
+import pl.getdatrip.ui.TripDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,7 +18,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.TransformOrigin
+import pl.getdatrip.ui.theme.LocalRefreshWave
+import pl.getdatrip.ui.theme.rememberWave
+import pl.getdatrip.ui.popOnChange
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -34,7 +41,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -135,7 +141,8 @@ private fun LogDeGlobeApp(activity: ComponentActivity) {
     val state = remember(activity) { AppState.get(activity) }
     val motion = rememberAppMotion(state.animationSpeed)
     CompositionLocalProvider(LocalAppLanguage provides state.language, LocalAppMotion provides motion) {
-        LogDeGlobeContent(activity, state)
+        val wave=rememberWave()
+        CompositionLocalProvider(LocalRefreshWave provides wave) { LogDeGlobeContent(activity, state) }
     }
 }
 
@@ -256,7 +263,12 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
             }
         }
     }
-    val onLocation: () -> Unit = { requestLocation(LocationAction.AddPlace) }
+    val wave=LocalRefreshWave.current
+    var rollDirection by remember { mutableStateOf(1f) }
+    val onLocation: () -> Unit = {
+        if (destination==Destination.Home) wave.tick++
+        requestLocation(LocationAction.AddPlace)
+    }
     val onAutomaticAdding: (Boolean) -> Unit = { enabled ->
         if (enabled) {
             requestLocation(LocationAction.EnableAutomaticAdding)
@@ -383,12 +395,6 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
             showIntro = false
         }
     } else Modifier
-    val animateEntrance = motion.enabled && !motion.lightweight && destination != Destination.Map
-    val entrance = remember(destination, animateEntrance) { Animatable(if (animateEntrance) 0f else 1f) }
-    LaunchedEffect(entrance, motion.speed) {
-        if (animateEntrance && entrance.value < 1f) entrance.animateTo(1f, tween(motion.duration(170)))
-    }
-
     GetDaTripTheme(
         darkTheme = darkTheme,
         amoled = state.theme == AppThemeMode.Amoled,
@@ -412,14 +418,70 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                 showNavigation = destination in mainDestinations &&
                     (destination != Destination.Messages || social.activeFriend == null),
                 showBackdropLighting = destination != Destination.Map,
-                onSelect = { destination = it },
+                onSelect = { page ->
+                    val old=MainTab.entries.indexOfFirst { it.destination==destination }
+                    val next=MainTab.entries.indexOfFirst { it.destination==page }
+                    if(old!=next) {
+                        wave.placeAnchor=.43f
+                        rollDirection=if(next>old) 1f else -1f
+                        destination=page
+                    }
+                },
             ) { navigationClearance ->
-                val entranceModifier = if (!animateEntrance) Modifier else Modifier.graphicsLayer {
-                    translationY = 5.dp.toPx() * (1f - entrance.value)
-                }
-                Box(Modifier.fillMaxSize().then(entranceModifier)) {
-                    pages.SaveableStateProvider(destination.name) {
-                        when (destination) {
+                val duration=if(motion.enabled) motion.duration(if(motion.lightweight) 255 else 370).coerceIn(100,820) else 0
+                AnimatedContent(
+                    targetState=destination,
+                    modifier=Modifier.fillMaxSize(),
+                    transitionSpec={
+                        val from=MainTab.entries.indexOfFirst { it.destination==initialState }
+                        val to=MainTab.entries.indexOfFirst { it.destination==targetState }
+                        val dir=if(to>from) 1 else -1
+                        val pivot=TransformOrigin(.50f,wave.placeAnchor)
+                        val enter=fadeIn(tween<Float>(duration*3/4))
+                        val leave=fadeOut(tween<Float>(duration*2/3))
+                        val pair=when {
+                            duration==0 -> EnterTransition.None togetherWith ExitTransition.None
+                            from>=0 && to>=0 -> {
+                                val incoming=slideInHorizontally(tween(duration,easing=FastOutSlowInEasing)) { dir*it*3/4 }
+                                val outgoing=slideOutHorizontally(tween(duration,easing=FastOutSlowInEasing)) { -dir*it*3/4 }
+                                (incoming+enter) togetherWith (outgoing+leave)
+                            }
+                            targetState==Destination.Weather -> {
+                                (scaleIn(tween(duration),initialScale=.72f,transformOrigin=pivot)+enter) togetherWith
+                                    (scaleOut(tween(duration),targetScale=1.085f,transformOrigin=pivot)+leave)
+                            }
+                            initialState==Destination.Weather && targetState!=Destination.Gallery -> {
+                                (scaleIn(tween(duration),initialScale=1.065f,transformOrigin=pivot)+enter) togetherWith
+                                    (scaleOut(tween(duration),targetScale=.76f,transformOrigin=pivot)+leave)
+                            }
+                            to<0 -> (enter+slideInVertically(tween(duration)) { it/9 }+
+                                scaleIn(tween(duration),initialScale=.96f)) togetherWith
+                                (leave+scaleOut(tween(duration),targetScale=.94f))
+                            else -> (enter+scaleIn(tween(duration),initialScale=.95f)) togetherWith
+                                (leave+slideOutVertically(tween(duration)) { it/10 })
+                        }
+                        pair.using(null)
+                    },label="Travel pages",
+                ) { page ->
+                    val roll by transition.animateFloat(transitionSpec={tween(duration)},label="Page roll") { phase ->
+                        when(phase) {
+                            EnterExitState.PreEnter -> 1f
+                            EnterExitState.Visible -> 0f
+                            EnterExitState.PostExit -> -1f
+                        }
+                    }
+                    val pageIndex=MainTab.entries.indexOfFirst { it.destination==page }
+                    val targetIndex=MainTab.entries.indexOfFirst { it.destination==destination }
+                    val rotate=pageIndex>=0 && targetIndex>=0 && !motion.lightweight
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        if(rotate) {
+                            cameraDistance=16f*density
+                            rotationY=-rollDirection*roll*12f
+                            scaleY=1f-kotlin.math.abs(roll)*.052f
+                        }
+                    }) {
+                    pages.SaveableStateProvider(page.name) {
+                        when (page) {
                             Destination.Journal -> pl.getdatrip.ui.TravelScreen(
                                 state, journalPage, { journalPage = it }, goBack, onPlace, onGallery, showShop
                             )
@@ -517,13 +579,14 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                             )
                         }
                     }
+                    }
                 }
             }
-            if (showIntro && motion.enabled) GlobeIntro(state.accent, state.journal.intro == Startup.Orbit) { showIntro = false }
+            if (showIntro && motion.enabled) GlobeIntro(state.accent, state.appIcon, state.journal.intro == Startup.Orbit) { showIntro = false }
         }
         if (showPermissionDialog) {
             val addingPlace = locationAction == LocationAction.AddPlace || locationAction == LocationAction.AddPlaceWithoutPoints
-            AlertDialog(
+            TripDialog(
                 onDismissRequest = { showPermissionDialog = false },
                 title = { Text(tr("Dostęp do lokalizacji", "Location access", "Standortzugriff", "Acceso a la ubicación")) },
                 text = {
@@ -596,15 +659,11 @@ private fun NavigationShell(
     onSelect: (Destination) -> Unit,
     content: @Composable (Dp) -> Unit,
 ) {
-    if (!showNavigation) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { content(0.dp) }
-        return
-    }
     val colors = GetDaTripDesign.colors
     val glass = GetDaTripDesign.liquidGlass
     val transparency = GetDaTripDesign.glassTransparency
     val language = LocalAppLanguage.current
-    val useHaze = glass && showBackdropLighting && !LocalAppMotion.current.lightweight && transparency in 0.04f..0.96f
+    val useHaze = showNavigation && glass && showBackdropLighting && !LocalAppMotion.current.lightweight && transparency in 0.04f..0.96f
     val hazeState = if (useHaze) rememberHazeState() else null
     val density = LocalDensity.current
     var barHeight by remember(glass) { mutableStateOf(80.dp) }
@@ -612,11 +671,12 @@ private fun NavigationShell(
         val source = if (hazeState != null) Modifier.hazeSource(hazeState) else Modifier
         Box(
             Modifier.matchParentSize()
-                .padding(bottom = if (glass) 0.dp else barHeight)
+                .padding(bottom = if (glass || !showNavigation) 0.dp else barHeight)
                 .then(source),
         ) {
-            content(if (glass) barHeight else 0.dp)
+            content(if (glass && showNavigation) barHeight else 0.dp)
         }
+        if(!showNavigation) return@Box
         val barPosition = Modifier.align(Alignment.BottomCenter).onSizeChanged { size ->
             barHeight = with(density) { size.height.toDp() }
         }
@@ -657,7 +717,7 @@ private fun MainTabBar(selected: Destination, onSelect: (Destination) -> Unit, m
             NavigationBarItem(
                 selected = selected == tab.destination,
                 onClick = { onSelect(tab.destination) },
-                icon = { Icon(tab.icon, contentDescription = null) },
+                icon = { Icon(tab.icon, contentDescription = null, modifier=Modifier.popOnChange(selected==tab.destination)) },
                 label = { Text(tab.label(language)) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = colors.accentInk,

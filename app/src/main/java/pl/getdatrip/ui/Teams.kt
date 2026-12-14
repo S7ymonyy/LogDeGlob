@@ -209,7 +209,7 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
                     }
                 },enabled=!busy && message.isNotBlank()) {Icon(Icons.AutoMirrored.Rounded.Send,word("Wyślij","Send"))}
             }
-            if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text(if(me.uid==team.owner)
+            if(confirm) TripDialog(onDismissRequest={confirm=false},title={Text(if(me.uid==team.owner)
                 word("Zamknąć grupę dla wszystkich?","Close this group for everyone?") else word("Opuścić grupę?","Leave this group?"))},
                 confirmButton={TextButton({
                     confirm=false

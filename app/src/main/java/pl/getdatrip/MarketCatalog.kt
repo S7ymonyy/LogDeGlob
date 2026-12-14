@@ -56,3 +56,15 @@ val premiumAppAccents = listOf(AppAccent.Rose, AppAccent.Blue, AppAccent.Black, 
     newPremiumAppAccents + listOf(AppAccent.Coral, AppAccent.Ice, AppAccent.Mulberry, AppAccent.Sand, AppAccent.Slate)
 
 val premiumGlobeIcons = GlobeIcon.entries.filter { it != GlobeIcon.Og }
+
+
+// Each badge makes all remaining launcher icons one point cheaper.
+// Existing purchases are excluded from the pack, including legacy grants.
+val placeBadges = listOf(10, 50, 100, 1000)
+internal class BadgePrices(verified: Int, val remainingIcons: Int) {
+    val unlocked = placeBadges.count { verified >= it }
+    val icon = (ICON_PRICE - unlocked).coerceAtLeast(1)
+    val pack = icon * remainingIcons
+    val frame = if (unlocked > 0) 1 else FRAME_PRICE
+    val next = placeBadges.getOrNull(unlocked)
+}

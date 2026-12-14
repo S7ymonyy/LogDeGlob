@@ -317,7 +317,8 @@ fun Modifier.tripSurface(shape: Shape, elevated: Boolean = false): Modifier {
     val fill = 1f - transparency
     val opacity = Math.pow(fill.toDouble(), 0.8).toFloat() * if (elevated) 0.99f else 0.97f
     if (LocalAppMotion.current.lightweight) {
-        return clipped.background(tint.copy(alpha = opacity)).border(1.dp, rimColor.copy(alpha = 0.32f), shape)
+        val edge=Brush.linearGradient(listOf(rimColor.copy(.73f),rimColor.copy(.16f),colors.accent.copy(.55f)))
+        return clipped.background(tint.copy(alpha = opacity)).border(1.dp,edge,shape)
     }
     val rim = Brush.linearGradient(
         0f to rimColor.copy(alpha = 0.81f + 0.12f * transparency),

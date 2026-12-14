@@ -554,7 +554,7 @@ private fun ConversationScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().opening().imePadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -693,7 +693,7 @@ private fun MessageBubble(
                 modifier = Modifier
                     .clip(shape)
                     .then(
-                        if (own) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                        if (own && !GetDaTripDesign.liquidGlass) Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                         else Modifier.tripSurface(shape),
                     )
                     .clickable(
@@ -733,7 +733,10 @@ private fun MessageBubble(
                     }
                 }
             }
-            DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+            DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false },
+                modifier=Modifier.menuSurface(RoundedCornerShape(22.dp)),
+                shape=RoundedCornerShape(22.dp),containerColor=Color.Transparent,
+                shadowElevation=0.dp,tonalElevation=0.dp) {
                 Row(Modifier.padding(horizontal=5.dp)) {
                     listOf("❤️","👍","😂","😮","🔥").forEach { emoji ->
                         val chosen = (if(own) message.senderEmoji else message.readerEmoji) == emoji
@@ -952,7 +955,7 @@ private fun SocialActionDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .tripSurface(RoundedCornerShape(26.dp), elevated = true)
+                .menuSurface()
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1021,7 +1024,7 @@ private fun SocialLink(title: String, icon: ImageVector, onClick: () -> Unit, ph
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tripSurface(RoundedCornerShape(19.dp))
+            .softPress().tripSurface(RoundedCornerShape(19.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,

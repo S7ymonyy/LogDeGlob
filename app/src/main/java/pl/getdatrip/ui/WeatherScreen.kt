@@ -295,7 +295,7 @@ private fun CurrentCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(surface)
+            .opening().then(surface)
             .padding(horizontal = 20.dp, vertical = 15.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -414,7 +414,7 @@ private fun HourlyCard(hours: List<HourlyWeather>) {
     val colors = GetDaTripDesign.colors
     val language = LocalAppLanguage.current
     Column(
-        modifier = Modifier.fillMaxWidth().tripSurface(RoundedCornerShape(25.dp)).padding(vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().opening(55).tripSurface(RoundedCornerShape(25.dp)).padding(vertical = 16.dp),
     ) {
         Text(
             tr("Najbliższe godziny", "Hourly forecast", "Stündliche Vorhersage", "Previsión por horas"),
@@ -468,7 +468,7 @@ private fun DailyCard(days: List<DailyWeather>) {
     val colors = GetDaTripDesign.colors
     val language = LocalAppLanguage.current
     Column(
-        modifier = Modifier.fillMaxWidth().tripSurface(RoundedCornerShape(25.dp)).padding(16.dp),
+        modifier = Modifier.fillMaxWidth().opening(100).tripSurface(RoundedCornerShape(25.dp)).padding(16.dp),
     ) {
         val polishTitle = if (days.size == 1) "Prognoza na 1 dzień" else "Prognoza na ${days.size} dni"
         Text(

@@ -29,7 +29,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import pl.getdatrip.Startup
+import pl.getdatrip.FRAME_PRICE
+import pl.getdatrip.ui.theme.LocalAppMotion
+import pl.getdatrip.ui.theme.GlobeIntro
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -63,6 +75,21 @@ fun ShopScreen(
 ) {
     val language = LocalAppLanguage.current
     val snackbar = remember { SnackbarHostState() }
+    val prices = state.prices
+    val motion = LocalAppMotion.current
+    var preview by remember { mutableStateOf<GlobeIcon?>(null) }
+    preview?.let { icon ->
+        Dialog(onDismissRequest={preview=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+            Surface(modifier=Modifier.fillMaxSize(),color=GetDaTripDesign.colors.canvas) {
+                Box(Modifier.fillMaxSize()) {
+                    GlobeIntro(state.accent,icon,state.journal.intro==Startup.Orbit) { preview=null }
+                    TextButton(onClick={preview=null},modifier=Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
+                        Text(word("Zamknij","Close"))
+                    }
+                }
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val purchaseError = tr(
         "Nie udało się kupić. Spróbuj ponownie.",
@@ -84,6 +111,7 @@ fun ShopScreen(
         ) {
             item { ShopTitle(onBack) }
             item { PointsWallet(state.pointBalance, state.earnedPoints, state.discoveredCount) }
+            item { BadgeOffer(state) }
             item { FrameShop(state) { selected -> buy { state.selectFrame(selected) } } }
             item { ShopSectionTitle(tr("Akcenty aplikacji", "App accents", "App-Akzente", "Colores de acento")) }
             item {
@@ -107,7 +135,9 @@ fun ShopScreen(
             item {
                 IconPackSummary(
                     owned = state.ownsIconPack,
-                    affordable = state.pointBalance >= ICON_PACK_PRICE,
+                    price = prices.pack,
+                    original = prices.remainingIcons * ICON_PRICE,
+                    affordable = state.pointBalance >= prices.pack,
                     onBuy = { buy(state::purchaseIconPack) },
                 )
             }
@@ -118,8 +148,10 @@ fun ShopScreen(
                         name = icon.label(language),
                         owned = owned,
                         selected = state.appIcon == icon,
-                        price = ICON_PRICE,
-                        affordable = state.pointBalance >= ICON_PRICE,
+                        price = prices.icon,
+                        regular = ICON_PRICE,
+                        affordable = state.pointBalance >= prices.icon,
+                        onPreview = if (motion.enabled) ({preview=icon}) else null,
                         onAction = {
                             if (owned) state.setAppIcon(icon) else buy { state.purchaseIcon(icon) }
                         },
@@ -183,7 +215,7 @@ private fun PointsWallet(balance: Int, earned: Int, discovered: Int) {
                     color = colors.mutedText,
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Text(numbers.format(balance), style = MaterialTheme.typography.displaySmall)
+                Text(numbers.format(balance),Modifier.popOnChange(balance),style = MaterialTheme.typography.displaySmall)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -242,12 +274,14 @@ private fun ShopProduct(
     affordable: Boolean,
     onAction: () -> Unit,
     modifier: Modifier,
+    regular: Int = price,
+    onPreview: (() -> Unit)? = null,
     preview: @Composable () -> Unit,
 ) {
     val colors = GetDaTripDesign.colors
     val frame = if (selected) modifier.border(1.dp, colors.accent, productShape) else modifier
     Column(
-        frame.tripSurface(productShape).padding(horizontal = 11.dp, vertical = 9.dp),
+        frame.popOnChange(owned to selected).tripSurface(productShape).padding(horizontal = 11.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -256,8 +290,15 @@ private fun ShopProduct(
             modifier = Modifier.fillMaxWidth(),
         ) {
             preview()
-            Text(name, style = MaterialTheme.typography.titleSmall)
+            Text(name, Modifier.weight(1f),style = MaterialTheme.typography.titleSmall)
         }
+        if (onPreview != null) {
+            TextButton(onClick=onPreview,contentPadding=PaddingValues(horizontal=4.dp,vertical=2.dp)) {
+                Icon(Icons.Rounded.PlayCircle,null,Modifier.size(18.dp))
+                Text(" "+word("Animacja","Animation"),style=MaterialTheme.typography.labelMedium)
+            }
+        }
+        if(!owned && price<regular) OldPrice(regular)
         when {
             selected -> ProductStatus(tr("Wybrano", "Selected", "Ausgewählt", "Seleccionado"))
             owned -> ProductButton(
@@ -326,7 +367,7 @@ private fun ColorSwatch(color: Color) {
 }
 
 @Composable
-private fun IconPackSummary(owned: Boolean, affordable: Boolean, onBuy: () -> Unit) {
+private fun IconPackSummary(owned: Boolean, price:Int, original:Int, affordable: Boolean, onBuy: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().tripSurface(productShape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -341,12 +382,39 @@ private fun IconPackSummary(owned: Boolean, affordable: Boolean, onBuy: () -> Un
             style = MaterialTheme.typography.titleMedium,
         )
         if (!owned) {
+            if (price<original) OldPrice(original)
+            if (original<ICON_PACK_PRICE) Text(word("Płacisz tylko za brakujące ikony.","You only pay for the icons you still need."),style=MaterialTheme.typography.bodySmall)
             ProductButton(tr(
-                "Odblokuj · $ICON_PACK_PRICE pkt",
-                "Unlock · $ICON_PACK_PRICE pts",
-                "Freischalten · $ICON_PACK_PRICE Pkt.",
-                "Desbloquear · $ICON_PACK_PRICE pts",
+                "Odblokuj · $price pkt",
+                "Unlock · $price pts",
+                "Freischalten · $price Pkt.",
+                "Desbloquear · $price pts",
             ), affordable, onBuy)
         }
+    }
+}
+
+@Composable internal fun OldPrice(price:Int) {
+    Text("$price "+word("pkt","pts"),color=GetDaTripDesign.colors.mutedText,
+        style=MaterialTheme.typography.labelMedium,textDecoration=TextDecoration.LineThrough)
+}
+
+@Composable private fun BadgeOffer(state:AppState) {
+    val p=state.prices
+    val c=GetDaTripDesign.colors
+    val pts=word("pkt","pts")
+    val icon=word("Ikona","Icon")
+    val frame=word("Ramka","Frame")
+    Panel {
+        Row(horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
+            Icon(Icons.Rounded.LocalOffer,null,tint=c.accent)
+            Text(word("Zniżki za odznaki","Badge discounts"),style=MaterialTheme.typography.titleMedium)
+        }
+        if(p.unlocked>0) Text("$icon · ${p.icon} $pts     $frame · ${p.frame} $pts",color=c.accent,style=MaterialTheme.typography.titleMedium)
+        if(p.next!=null) {
+            val next=pl.getdatrip.BadgePrices(p.next,1)
+            Goal(word("Następna odznaka","Next badge"),state.discoveredCount,p.next,"")
+            Muted("$icon · ${p.icon} → ${next.icon} $pts" + if(p.unlocked==0) "     $frame · $FRAME_PRICE → 1 $pts" else "")
+        } else Muted(word("Wszystkie zniżki odblokowane","All discounts unlocked"))
     }
 }

@@ -32,6 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.getdatrip.AppAccent
 import pl.getdatrip.R
+import pl.getdatrip.GlobeIcon
+import kotlin.math.sin
+import kotlin.math.cos
+import androidx.compose.ui.geometry.isSpecified
 
 private const val CircleHandle = 0.5522848f
 
@@ -65,11 +69,13 @@ private val entryLines = globeLines.indices.map { index ->
 }
 
 @Composable
-internal fun GlobeBackdrop(accent: AppAccent, modifier: Modifier = Modifier) {
+internal fun GlobeBackdrop(accent: AppAccent, modifier: Modifier = Modifier, overlay:Boolean=false) {
     val motion = LocalAppMotion.current
     val dark = GetDaTripDesign.darkTheme
     val colors = GetDaTripDesign.colors
     val amoled = colors.canvas == Color.Black
+    val phase=rememberRibbonPhase()
+    val wave=LocalRefreshWave.current
     val movement = remember { Animatable(1f) }
     LaunchedEffect(accent, motion.enabled, motion.speed) {
         if (motion.enabled) {
@@ -98,25 +104,60 @@ internal fun GlobeBackdrop(accent: AppAccent, modifier: Modifier = Modifier) {
             accent.color,
         )
 
+        val ink = lerp(accent.color, colors.text, if (dark) 0.15f else 0.30f)
+        val step = reach * .069f
+        val ribbon = Stroke(step*.72f,cap=StrokeCap.Round)
+        val edge = Stroke(1.05.dp.toPx(),cap=StrokeCap.Round)
         onDrawBehind {
-            if (!amoled) drawRect(glow)
-            val step = reach * 0.070f
-            val drift = (1f - movement.value) * reach * 0.15f
+            val t=phase.floatValue
+            val p=wave.progress.value
+            val pulse=sin(p*3.141593f).coerceAtLeast(0f)
+            val origin=wave.source.takeIf { it.isSpecified } ?: Offset(size.width*.88f,size.height*.8f)
+            val drift = (1f - movement.value) * reach * .15f
+            if (!amoled && !overlay) drawRect(glow,alpha=.86f+.12f*sin(t)+pulse*.02f)
+            val height = minOf(size.height,reach*1.98f)
+            val yBase=size.height*.51f+height*.18f
             tones.forEachIndexed { index, tone ->
-                val y = size.height * 0.77f + step * index + drift
+                val theta=t+index*.36f
+                val y=yBase+step*(index-1.6f)+drift
+                val crest=pulse*reach*.17f
+                val roll=p*6.283185f+index*.17f
+                val a=reach*.125f*sin(theta)
+                val b=reach*.13f*cos(theta)
                 path.reset()
-                path.moveTo(-step, y)
-                path.cubicTo(size.width * 0.29f, y + reach * 0.15f, size.width * 0.60f, y - reach * 0.76f, size.width + step, y - reach * 1.02f)
-                drawPath(path, tone, alpha = if (dark) 0.10f else 0.11f, style = Stroke(step * 0.76f))
+                path.moveTo(-step,y+.60f*a+crest*cos(roll+2.8f))
+                path.cubicTo(size.width*.17f,y+height*.048f+b+crest*sin(roll+2.2f),
+                    size.width*.32f,y-height*.16f+a+crest*sin(roll+1.6f),
+                    size.width*.52f,y-height*.14f+.53f*b+crest*cos(roll+1.2f))
+                path.cubicTo(size.width*.74f,y-height*.115f-a+crest*cos(roll+.7f),
+                    size.width*.78f,y-height*.43f-b+crest*sin(roll+.3f),
+                    size.width+step,y-height*.48f-.68f*a+crest*sin(roll))
+                val opacity=(if (overlay) .085f else if (amoled) .095f else if(dark) .155f else .21f)
+                drawPath(path,tone,alpha=opacity+(.16f*pulse),style=ribbon)
+                if(index==0 || index==3) drawPath(path,ink,alpha=.09f+pulse*.26f,style=edge)
             }
-            val ink = lerp(accent.color, colors.text, if (dark) 0.15f else 0.30f)
-            drawGlobe(path, center.copy(y = center.y + drift * 0.25f), radius, ink, if (dark) 0.21f else 0.15f)
+            if (!overlay) {
+                val pivot=Offset(center.x+sin(t)*reach*.03f,center.y+drift*.25f+cos(t)*reach*.042f)
+                rotate(9f*sin(t)+pulse*18f,pivot) {
+                    drawGlobe(path,pivot,radius*(1f+pulse*.08f),ink,if(dark) .19f else .14f)
+                }
+            }
+            if(p<1f) {
+                val distance=size.height.coerceAtLeast(size.width)*1.13f
+                for(i in 0..1) {
+                    val q=((p-.14f*i)/.86f).coerceIn(0f,1f)
+                    val shine=(sin(q*3.141593f)*.37f).coerceIn(0f,1f)
+                    drawCircle(accent.color,24.dp.toPx()+distance*q,origin,alpha=shine,style=Stroke((2+4*i).dp.toPx()))
+                    if(i==0) drawCircle(accent.color,distance*q,origin,alpha=shine*.22f)
+                }
+            }
         }
     })
 }
 
 @Composable
-internal fun GlobeIntro(accent: AppAccent, orbit: Boolean, onFinished: () -> Unit) {
+internal fun GlobeIntro(accent: AppAccent, icon:GlobeIcon, orbit: Boolean, onFinished: () -> Unit) {
+    val layers=launcherArt(icon)
     val motion = LocalAppMotion.current
     val colors = GetDaTripDesign.colors
     val dark = GetDaTripDesign.darkTheme
@@ -169,11 +210,11 @@ internal fun GlobeIntro(accent: AppAccent, orbit: Boolean, onFinished: () -> Uni
                 val time = progress.value
                 val fade = 1f - smooth(0.83f, 1f, time)
                 if (amoled) drawRect(Color.Black, alpha = fade) else drawRect(wash, alpha = fade)
-                val reveal = smooth(0f, 0.15f, time) * fade
+                val reveal = smooth(0f, 0.15f, time) * fade * (1f-smooth(.39f,.64f,time))
                 val drift = (1f - smooth(0.06f, 0.50f, time)) * radius * 0.46f
                 val finishTone = smooth(0.66f, 0.83f, time)
                 if (orbit) {
-                    val settle = smooth(0.05f,0.78f,time)
+                    val settle = smooth(0.05f,0.57f,time)
                     rotate((1f-settle)*-260f,center) {
                         drawGlobe(path,center,radius*(0.2f+0.8f*settle),globeInk,reveal)
                         drawCircle(globeInk,radius*(1.55f-.34f*settle),center,alpha=reveal*(1f-settle),style=Stroke(radius*.032f))
@@ -181,7 +222,7 @@ internal fun GlobeIntro(accent: AppAccent, orbit: Boolean, onFinished: () -> Uni
                     }
                 } else globeLines.forEachIndexed { index, line ->
                     val delay = index * 0.027f
-                    val settle = smooth(0.18f + delay, 0.63f + delay, time)
+                    val settle = smooth(0.11f + delay, 0.45f + delay, time)
                     val thickness = radius * mix(0.148f, if (index in 1..5) 0.044f else 0.055f, settle)
                     path.followRibbon(entryLines[index], line, center.copy(x = center.x - drift * (1f - settle)), radius, settle)
                     val stroke = Stroke(width = thickness, cap = StrokeCap.Round)
@@ -191,13 +232,7 @@ internal fun GlobeIntro(accent: AppAccent, orbit: Boolean, onFinished: () -> Uni
                         alpha = reveal * finishTone, style = stroke,
                     )
                 }
-                val dot = smooth(0.66f, 0.80f, time)
-                if (!orbit && dot > 0f) drawCircle(
-                    lerp(globeInk, if (dark) Color.White else accent.container, 0.25f),
-                    radius * 0.145f * dot,
-                    Offset(center.x + radius * 0.91f, center.y - radius * 0.97f),
-                    alpha = dot * fade,
-                )
+                drawLauncher(icon,layers,center,radius*1.055f,((time-.28f)/.46f).coerceIn(0f,1f),fade)
             }
         })
         Text(
@@ -206,7 +241,7 @@ internal fun GlobeIntro(accent: AppAccent, orbit: Boolean, onFinished: () -> Uni
             color = colors.text,
             modifier = Modifier.align(Alignment.TopCenter).offset(y = titleY).graphicsLayer {
                 val time = progress.value
-                val visible = smooth(0.64f, 0.82f, time)
+                val visible = smooth(0.54f, 0.73f, time)
                 translationY = 8.dp.toPx() * (1f - visible)
                 alpha = visible * (1f - smooth(0.83f, 1f, time))
             },

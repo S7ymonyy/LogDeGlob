@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Straighten
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -134,6 +133,7 @@ fun PlacesScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val query = state.query.trim()
     val places = state.searchResults.filterNot(state::isSaved)
+    val glass = GetDaTripDesign.liquidGlass
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -161,8 +161,8 @@ fun PlacesScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = colors.card,
-                    unfocusedContainerColor = colors.card,
+                    focusedContainerColor = if(glass) Color.Transparent else colors.card,
+                    unfocusedContainerColor = if(glass) Color.Transparent else colors.card,
                     focusedBorderColor = colors.accent,
                     unfocusedBorderColor = colors.line,
                     focusedLeadingIconColor = colors.accent,
@@ -170,7 +170,7 @@ fun PlacesScreen(
                     focusedPlaceholderColor = colors.mutedText,
                     unfocusedPlaceholderColor = colors.mutedText
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = if (glass) Modifier.fillMaxWidth().tripSurface(RoundedCornerShape(22.dp),true) else Modifier.fillMaxWidth()
             )
         }
 
@@ -593,7 +593,7 @@ private fun LanguageChoice(label: String, selected: Boolean, modifier: Modifier,
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(17.dp))
+            .popOnChange(selected).clip(RoundedCornerShape(17.dp))
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -683,7 +683,7 @@ private fun PlaceRow(state: AppState, place: Place, flag: String?, onAdd: () -> 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tripSurface(RoundedCornerShape(20.dp))
+            .softPress().tripSurface(RoundedCornerShape(20.dp))
             .clickable(
                 onClickLabel = tr("Dodaj miejsce $name", "Add $name", "$name hinzufügen", "Añadir $name"),
                 role = Role.Button,
@@ -892,7 +892,7 @@ private fun AppearanceDialog(
     } else {
         { TextButton(onClick = onShop) { Text(tr("Sklep", "Shop", "Shop", "Tienda")) } }
     }
-    AlertDialog(
+    TripDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

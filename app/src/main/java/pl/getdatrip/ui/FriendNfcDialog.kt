@@ -8,7 +8,6 @@ import android.nfc.NfcAdapter
 import android.nfc.tech.IsoDep
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,7 +85,7 @@ internal fun FriendNfcDialog(ownCode: String, onCode: (String) -> Unit, onDismis
             mode = NfcMode.Choose
         }
     }
-    AlertDialog(
+    TripDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Dodaj znajomego przez NFC", "Add a friend via NFC", "Freund per NFC hinzufügen", "Añadir amigo por NFC")) },
         text = {

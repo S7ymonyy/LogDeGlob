@@ -71,6 +71,9 @@ import pl.getdatrip.AppLanguage
 import pl.getdatrip.BuildConfig
 import pl.getdatrip.data.Place
 import pl.getdatrip.ui.theme.AppMotion
+import pl.getdatrip.ui.theme.tripSurface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import pl.getdatrip.ui.theme.GetDaTripDesign
 import pl.getdatrip.ui.theme.LocalAppMotion
 
@@ -103,8 +106,10 @@ fun UnlockedMapScreen(
     var mapView by remember { mutableStateOf<UnlockedMapView?>(null) }
     val markerColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val pinColor = colors.accent.toArgb()
+    val glass=GetDaTripDesign.liquidGlass
+    val buttonSkin=if(glass) Modifier.tripSurface(CircleShape,elevated=true) else Modifier
     val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = colors.canvas,
+        containerColor = if(glass) Color.Transparent else colors.canvas,
         contentColor = colors.accent,
     )
 
@@ -145,7 +150,7 @@ fun UnlockedMapScreen(
         ) {
             Box(Modifier.weight(1f)) {
                 if (mapStatus != null) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = colors.canvas, contentColor = colors.text) {
+                    Surface(modifier = if(glass) Modifier.tripSurface(RoundedCornerShape(12.dp),true) else Modifier, shape=RoundedCornerShape(12.dp),color=if(glass) Color.Transparent else colors.canvas,contentColor=colors.text) {
                         Text(
                             text = mapStatus,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -156,8 +161,9 @@ fun UnlockedMapScreen(
             }
             FilledTonalButton(
                 onClick = { onSatelliteChanged(!satellite) },
+                modifier=buttonSkin.popOnChange(satellite),
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colors.canvas,
+                    containerColor = if(glass) Color.Transparent else colors.canvas,
                     contentColor = colors.accent,
                 ),
             ) {
@@ -181,7 +187,7 @@ fun UnlockedMapScreen(
             if (onRequestLocation != null || trackedPeople.any { it.isSelf }) {
                 FilledTonalIconButton(
                     onClick = { if (mapView?.centerOnSelf(whenAvailable = true) != true) onRequestLocation?.invoke() },
-                    colors = buttonColors,
+                    modifier=buttonSkin.softPress(),colors = buttonColors,
                 ) {
                     Icon(
                         Icons.Rounded.MyLocation,
@@ -189,10 +195,10 @@ fun UnlockedMapScreen(
                     )
                 }
             }
-            FilledTonalIconButton(onClick = { mapView?.zoomBy(1) }, colors = buttonColors) {
+            FilledTonalIconButton(onClick = { mapView?.zoomBy(1) }, modifier=buttonSkin.softPress(),colors = buttonColors) {
                 Icon(Icons.Rounded.Add, contentDescription = tr("Przybliż mapę", "Zoom in", "Vergrößern", "Acercar"))
             }
-            FilledTonalIconButton(onClick = { mapView?.zoomBy(-1) }, colors = buttonColors) {
+            FilledTonalIconButton(onClick = { mapView?.zoomBy(-1) }, modifier=buttonSkin.softPress(),colors = buttonColors) {
                 Icon(Icons.Rounded.Remove, contentDescription = tr("Oddal mapę", "Zoom out", "Verkleinern", "Alejar"))
             }
         }

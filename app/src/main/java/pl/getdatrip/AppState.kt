@@ -59,6 +59,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     private val migrateAccentOwnership = !preferences.getBoolean("accent_catalog_099", false)
     private val migrateIconOwnership = !preferences.contains(STORE_ICONS_KEY)
     private var store by mutableStateOf(readStore())
+    internal val prices: BadgePrices get() = BadgePrices(discoveredCount, premiumGlobeIcons.count { !isIconOwned(it) })
     val ownsIconPack: Boolean get() = store.iconPackOwned || store.icons.containsAll(premiumGlobeIcons)
 
     private var selectedAccent by mutableStateOf(readAccent())
@@ -122,7 +123,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
         else -> value in store.frames
     }
     @Synchronized fun selectFrame(value: Frame): Boolean {
-        if (!ownsFrame(value) && (value == Frame.Poland || !purchase(FRAME_PRICE, store.copy(frames = store.frames + value)))) return false
+        if (!ownsFrame(value) && (value == Frame.Poland || !purchase(prices.frame, store.copy(frames = store.frames + value)))) return false
         frame = value
         preferences.edit().putString("frame_v14", value.name).apply()
         return true
@@ -301,14 +302,14 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     @Synchronized
     fun purchaseIcon(icon: GlobeIcon): Boolean {
         if (isIconOwned(icon)) return true
-        return purchase(ICON_PRICE, store.copy(icons = store.icons + icon))
+        return purchase(prices.icon, store.copy(icons = store.icons + icon))
     }
 
     @MainThread
     @Synchronized
     fun purchaseIconPack(): Boolean {
         if (ownsIconPack) return true
-        return purchase(ICON_PACK_PRICE, store.copy(iconPackOwned = true))
+        return purchase(prices.pack, store.copy(iconPackOwned = true))
     }
 
     private fun purchase(price: Int, ownership: Store): Boolean {

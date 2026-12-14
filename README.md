@@ -12,9 +12,25 @@ Android 6.0+ · Kotlin · Jetpack Compose · Material 3
 - **Zdjęcia.** Każda zapisana miejscowość ma własną galerię. Zdjęcia z galerii i lista miejsc pozostają na telefonie.
 - **Znajomi.** Po zalogowaniu przez Google możesz zapraszać znajomych kodem lub przez NFC, wymieniać wiadomości i porównywać wyniki w rankingu.
 - **Punkty.** Za każde 3 różne miejscowości potwierdzone lokalizacją telefonu dostajesz 1 punkt. Ręczne dodanie miejsca przyciskiem **+** nie daje punktów.
-- **Wygląd.** Przy starcie paski w odcieniach wybranego koloru układają się w globus. W sekcji **Ustawienia → Wygląd** znajdziesz motyw AMOLED, efekt Liquid Glass i suwak szybkości animacji. Aplikacja obsługuje 12 języków.
+- **Wygląd.** Przy starcie paski w odcieniach akcentu odsłaniają Twoją ikonę. W sekcji **Ustawienia → Wygląd** znajdziesz motyw AMOLED, efekt Liquid Glass i suwak szybkości animacji. Aplikacja obsługuje 12 języków.
 
-### Co nowego w 1.4 · Travel Update
+### Co nowego w 2.0
+
+- **Ikony i animacje.** W sklepie dotknij **Animacja** pod ikoną, aby obejrzeć ją przed zakupem. Wybierz ikonę w ustawieniach. Przy następnym uruchomieniu zobaczysz animację pinezki OG, Globusa, Oceanu, Lasu, Zachodu lub Nocy.
+- **Ruch w aplikacji.** Paski falują w tle. Dotknięcie odświeżania wywołuje falę, która przechodzi przez listę. Prognoza otwiera się od dotkniętej karty, a zakładki przewijają się w kierunku wybranej ikony. Liquid Glass obejmuje również menu i okna dialogowe.
+- **Mniej ruchu.** Suwak szybkości ustawiony na 0% wyłącza efekty. Aplikacja uwzględnia też wyłączenie animacji w systemie. Na starszych telefonach tło odświeża się rzadziej. Na mapie paski znikają, aby nie zasłaniać miejsc.
+
+| Potwierdzone miejscowości | Cena ikony | Cena ramki w sklepie |
+| --- | --- | --- |
+| 0–9 | 5 pkt | 2 pkt |
+| 10–49 | 4 pkt | 1 pkt |
+| 50–99 | 3 pkt | 1 pkt |
+| 100–999 | 2 pkt | 1 pkt |
+| 1000 i więcej | 1 pkt | 1 pkt |
+
+Zniżki włączają się automatycznie po zdobyciu odznaki. Pakiet obejmuje wyłącznie brakujące ikony po bieżącej cenie. Wcześniejsze zakupy i saldo pozostają zapisane. Ramka Polska jest nagrodą za odwiedzenie 16 województw.
+
+### 1.4 · Travel Update
 
 Otwórz **Mój paszport** na liście miejsc albo w profilu. Przewijaj zakładki w bok. Przycisk **Wrapped** znajdziesz obok tytułu paszportu.
 
@@ -43,9 +59,9 @@ Otwórz **Mój paszport** na liście miejsc albo w profilu. Przewijaj zakładki 
 
 Dotknij **+**, wyszukaj miejscowość i wybierz **+** obok wyniku. Dotknij zapisanej miejscowości, aby otworzyć prognozę, lub ikony zdjęć, aby dodać zdjęcia z telefonu. Przytrzymaj nazwę miejscowości na liście, aby ją usunąć.
 
-Każdy płatny kolor akcentu kosztuje 1 punkt. Pojedyncza ikona kosztuje 5 punktów, a pakiet pięciu ikon 25 punktów. Oryginalna ikona **GetDaTrip OG** jest bezpłatna.
+Każdy płatny kolor akcentu kosztuje 1 punkt. Przed pierwszą odznaką ikona kosztuje 5 punktów, a pełny pakiet pięciu ikon 25 punktów. Oryginalna ikona **GetDaTrip OG** jest bezpłatna.
 
-Ramki Ocean, Zmierzch i Słońce kosztują po 2 punkty. Aktualizacja z 1.3 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
+Aktualizacja z 1.3 lub 1.4 do 2.0 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
 
 </details>
 
@@ -59,11 +75,11 @@ Ramki Ocean, Zmierzch i Słońce kosztują po 2 punkty. Aktualizacja z 1.3 zacho
 **Funkcje społecznościowe we własnej kompilacji**
 
 1. W [konsoli Firebase](https://console.firebase.google.com/) zarejestruj aplikację Android z identyfikatorem `pl.getdatrip`. Dodaj odciski SHA-1 i SHA-256 swojego certyfikatu z raportu `./gradlew signingReport`.
-2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Wersja 1.4 wymaga nowych reguł do grup, reakcji i ramek. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
+2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Wersje 1.4 i 2.0 wymagają tych samych reguł do grup, reakcji i ramek. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
 3. Pobierz zaktualizowany plik `google-services.json` i umieść go w katalogu `app/`. Zsynchronizuj Gradle i ponownie zbuduj aplikację.
 4. Aby sprawdzić zaproszenia i czat, zaloguj się na dwa różne konta Google na urządzeniach z usługami Google Play. Użyj kodu z zakładki **Profil** i zaakceptuj zaproszenie na drugim koncie.
 
-Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v1.4.1` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
+Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v2.0.1` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
 
 </details>
 
@@ -75,9 +91,25 @@ Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie
 - **Photos.** Each saved place has its own gallery. Your travel photos and list of places stay on your phone.
 - **Friends.** Sign in with Google to invite friends by code or NFC, exchange messages and compare scores on the leaderboard.
 - **Points.** Earn 1 point for every 3 distinct places confirmed by your phone’s location. Adding a place manually with **+** earns no points.
-- **Appearance.** At launch, ribbons in shades of your accent color form a globe. Open **Settings → Appearance** to select the AMOLED theme, enable Liquid Glass or adjust animation speed. The app supports 12 languages.
+- **Appearance.** At launch, ribbons in shades of your accent color reveal your launcher icon. Open **Settings → Appearance** to select the AMOLED theme, enable Liquid Glass or adjust animation speed. The app supports 12 languages.
 
-### New in 1.4 · Travel Update
+### New in 2.0
+
+- **Launcher animations.** Tap **Animation** below an icon in the shop to preview it before buying. Select your icon in Settings. On the next cold start, see the OG pin, Globe, Ocean, Forest, Sunset or Night come to life.
+- **Motion.** Ribbons move in the background. Refresh sends a wave through the list. Forecasts open from the tapped card and the tabs roll in the direction of your selection. Liquid Glass also applies to menus and dialogs.
+- **Reduced motion.** Set animation speed to 0% or disable system animations to stop these effects. Older phones use a lower background frame rate. The ribbons are hidden on the map for readability.
+
+| Confirmed places | Icon price | Shop frame price |
+| --- | --- | --- |
+| 0–9 | 5 pts | 2 pts |
+| 10–49 | 4 pts | 1 pt |
+| 50–99 | 3 pts | 1 pt |
+| 100–999 | 2 pts | 1 pt |
+| 1000+ | 1 pt | 1 pt |
+
+Badge discounts apply automatically. The bundle only charges for missing icons at the current price. Purchases and balance carry over. The Poland frame is a reward for visiting all 16 Polish provinces.
+
+### 1.4 · Travel Update
 
 Open **My passport** from the places list or your profile. Swipe the tabs sideways to explore. Open **Wrapped** next to the passport title.
 
@@ -106,9 +138,9 @@ Open **My passport** from the places list or your profile. Swipe the tabs sidewa
 
 Tap **+**, search for a place and tap **+** next to the result. Tap a saved place to open the forecast or the photo icon to add pictures from your phone. Long-press a place in the list to remove it.
 
-Each paid accent color costs 1 point. App icons cost 5 points each or 25 points for all five. The original **GetDaTrip OG** icon is free.
+Each paid accent color costs 1 point. Before your first badge, icons cost 5 points each or 25 points for all five. The original **GetDaTrip OG** icon is free.
 
-Ocean, Dusk and Sun frames cost 2 points each. To keep your places, photos, points and purchases, install the 1.4 APK over 1.3 using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
+To keep your places, photos, points and purchases, install the 2.0 APK over 1.3 or 1.4 using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
 
 </details>
 
@@ -122,16 +154,16 @@ Ocean, Dusk and Sun frames cost 2 points each. To keep your places, photos, poin
 **Social features in your own build**
 
 1. Register the Android app in the [Firebase console](https://console.firebase.google.com/) using the application ID `pl.getdatrip`. Run `./gradlew signingReport` and add your signing certificate’s SHA-1 and SHA-256 fingerprints.
-2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Version 1.4 needs updated rules for groups, reactions and frames. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
+2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Versions 1.4 and 2.0 need the same rules for groups, reactions and frames. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
 3. Download the updated `google-services.json` file and place it in `app/`. Sync Gradle and rebuild the app.
 4. To test invitations and chat, sign in with two different Google accounts on devices with Google Play services. Use the code from **Profile** and accept the invitation on the second account.
 
-**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v1.4.1` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
+**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v2.0.1` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
 
 </details>
 
 <details>
-<summary>Podpis APK 1.4 · APK 1.4 signing certificate</summary>
+<summary>Podpis APK 2.0 · APK 2.0 signing certificate</summary>
 
 | Parametr / Setting | Wartość / Value |
 | --- | --- |
