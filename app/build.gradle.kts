@@ -21,8 +21,8 @@ android {
         applicationId = "pl.getdatrip"
         minSdk = 23
         targetSdk = 36
-        versionCode = 21
-        versionName = "3.0"
+        versionCode = 22
+        versionName = "4.0"
         buildConfigField("String", "GITHUB_REPOSITORY", "\"$releaseRepository\"")
     }
 

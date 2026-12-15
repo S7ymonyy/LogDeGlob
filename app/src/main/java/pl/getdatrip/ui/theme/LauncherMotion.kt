@@ -49,7 +49,7 @@ internal fun launcherArt(icon: GlobeIcon): List<IconLayer> {
 }
 
 // Each layer has a semantic name so inserting an extra detail in a vector
-// never changes which paths move together. All six use a 108 × 108 viewport.
+// never changes which paths move together. All use a 108 × 108 viewport.
 private fun loadArt(resources: Resources, icon: GlobeIcon): List<IconLayer> {
     val keys = intArrayOf(
         android.R.attr.name, android.R.attr.pathData, android.R.attr.fillColor,

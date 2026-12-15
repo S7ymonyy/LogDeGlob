@@ -1,5 +1,12 @@
 rules_version = '2';
 
+// v4 optional voice messages in friendships/{id}/messages or travelTeams/{id}/chat.
+// Voice messages have immutable voiceMs (500..30000) and a short text fallback.
+// The only child audio/clip contains immutable bytes "aac" (1..163840 bytes).
+// Both documents must be created or removed together. Audio is fetched on demand.
+// friendships/{id}/memoryShares/{uid}: 1..40 concatenated lowercase SHA-256
+// tokens per member, server updatedAt. Pair participants only. Tokens are
+// pseudonymous, not encryption. A friend can guess a place and test the hash.
 // Android client models (default deny, Google sign-in).
 // profiles/{uid}: public-to-friends displayName (1..80), friendCode (fixed, 10 chars),
 // scores (bounded ints), optional photo (1..24576 bytes) and frame (known style).
@@ -77,7 +84,7 @@ service cloud.firestore {
         && validScore(data.score)
         && (!('scoreV11' in data) || validScore(data.scoreV11))
         && (!('scoreV12' in data) || validScore(data.scoreV12))
-        && (!('frame' in data) || data.frame in ['Plain', 'Tide', 'Dusk', 'Solar', 'Poland'])
+        && (!('frame' in data) || data.frame in ['Plain', 'Tide', 'Dusk', 'Solar', 'Poland', 'Aurora', 'Meridian'])
         && (!('photo' in data) || (data.photo is bytes && data.photo.size() > 0 && data.photo.size() <= 24576));
     }
 
@@ -129,9 +136,41 @@ service cloud.firestore {
         ));
     }
 
+    function validVoiceMetadata(d) {
+      return !('voiceMs' in d) || (d.voiceMs is int && d.voiceMs >= 500 && d.voiceMs <= 30000
+        && d.text is string && d.text.size() <= 32 && !('editedAt' in d));
+    }
+
+    function validVoicePair(d, clip, id) {
+      return !('voiceMs' in d) || (id.matches('^[A-Za-z0-9]{20}$')
+        && existsAfter(clip));
+    }
+
+    function validClip(d, parent) {
+      let message = getAfter(parent).data;
+      return d.keys().hasOnly(['aac']) && d.keys().hasAll(['aac']) && d.aac is bytes
+        && d.aac.size() > 0 && d.aac.size() <= 163840
+        && !exists(parent) && isSelf(message.senderUid) && 'voiceMs' in message;
+    }
+
+    function canReadClip(parent) {
+      return exists(parent) && 'voiceMs' in get(parent).data;
+    }
+
+    function canRemoveClip(parent) {
+      return !existsAfter(parent) && isSelf(get(parent).data.senderUid);
+    }
+
+    function validShare(d) {
+      return d.keys().hasAll(['tokens','updatedAt']) && d.keys().hasOnly(['tokens','updatedAt'])
+        && d.tokens is string && d.tokens.size() <= 2560 && d.tokens.size() % 64 == 0
+        && d.tokens.matches('^[a-f0-9]+$') && d.updatedAt == request.time;
+    }
+
     function validMessage(data) {
       return data.keys().hasAll(['senderUid', 'text', 'createdAt'])
-        && data.keys().hasOnly(['senderUid', 'text', 'createdAt', 'editedAt', 'senderEmoji', 'readerEmoji'])
+        && data.keys().hasOnly(['senderUid', 'text', 'createdAt', 'editedAt', 'senderEmoji', 'readerEmoji','voiceMs'])
+        && validVoiceMetadata(data)
         && validUid(data.senderUid)
         && data.text is string && data.text.size() > 0 && data.text.size() <= 1200
         && data.createdAt is timestamp
@@ -148,7 +187,7 @@ service cloud.firestore {
       let next = request.resource.data;
       let changes = next.diff(resource.data).affectedKeys();
       return (isSelf(resource.data.senderUid)
-        && changes.hasOnly(['text', 'editedAt']) && next.text != resource.data.text
+        && !('voiceMs' in resource.data) && changes.hasOnly(['text', 'editedAt']) && next.text != resource.data.text
         && next.editedAt == request.time)
         || (isSelf(resource.data.senderUid) && changes.hasOnly(['senderEmoji']))
         || (request.auth.uid != resource.data.senderUid && changes.hasOnly(['readerEmoji']));
@@ -274,7 +313,8 @@ service cloud.firestore {
     }
 
     function validTeamMessage(d) {
-      return d.keys().hasOnly(['senderUid','name','text','createdAt'])
+      return d.keys().hasAll(['senderUid','name','text','createdAt'])
+        && d.keys().hasOnly(['senderUid','name','text','createdAt','voiceMs']) && validVoiceMetadata(d)
         && isSelf(d.senderUid) && validDisplayName(d.senderUid,d.name)
         && d.text is string && d.text.size() > 0 && d.text.size() <= 1200
         && d.createdAt == request.time;
@@ -307,7 +347,18 @@ service cloud.firestore {
         allow get: if activeTeamMember(teamId);
         allow list: if activeTeamMember(teamId) && request.query.limit != null && request.query.limit <= 50;
         allow create: if activeTeamMember(teamId) && messageId.matches('^[A-Za-z0-9]{20}$')
-          && validTeamMessage(request.resource.data);
+          && validTeamMessage(request.resource.data)
+          && validVoicePair(request.resource.data, /databases/$(database)/documents/travelTeams/$(teamId)/chat/$(messageId)/audio/clip, messageId);
+        allow delete: if activeTeamMember(teamId) && isSelf(resource.data.senderUid)
+          && 'voiceMs' in resource.data && !existsAfter(/databases/$(database)/documents/travelTeams/$(teamId)/chat/$(messageId)/audio/clip);
+        match /audio/clip {
+          function parentPost() {
+            return /databases/$(database)/documents/travelTeams/$(teamId)/chat/$(messageId);
+          }
+          allow get: if activeTeamMember(teamId) && canReadClip(parentPost());
+          allow create: if activeTeamMember(teamId) && validClip(request.resource.data, parentPost());
+          allow delete: if activeTeamMember(teamId) && canRemoveClip(parentPost());
+        }
       }
     }
 
@@ -324,18 +375,34 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time)
         || validChatSettings(id);
 
+      match /memoryShares/{uid} {
+        function sharingMember() {
+          return isAcceptedParticipant(id) && uid in get(friendshipPath(id)).data.members;
+        }
+        allow get: if sharingMember();
+        allow create, update: if isSelf(uid) && sharingMember() && validShare(request.resource.data);
+        allow delete: if isSelf(uid) && sharingMember();
+      }
+
       match /messages/{messageId} {
         allow get: if isAcceptedParticipant(id);
         allow list: if isAcceptedParticipant(id)
           && request.query.limit != null && request.query.limit <= 100;
         allow create: if isAcceptedParticipant(id)
           && validMessage(request.resource.data)
-          && request.resource.data.keys().hasOnly(['senderUid','text','createdAt'])
+          && request.resource.data.keys().hasOnly(['senderUid','text','createdAt','voiceMs'])
+          && validVoicePair(request.resource.data, /databases/$(database)/documents/friendships/$(id)/messages/$(messageId)/audio/clip, messageId)
           && isSelf(request.resource.data.senderUid)
           && request.resource.data.createdAt == request.time;
         allow update: if isAcceptedParticipant(id)
           && validMessage(request.resource.data) && validMessageEdit();
-        allow delete: if canDeleteMessage(id, messageId);
+        allow delete: if canDeleteMessage(id, messageId) && (!('voiceMs' in resource.data)
+          || !existsAfter(/databases/$(database)/documents/friendships/$(id)/messages/$(messageId)/audio/clip));
+        match /audio/clip {
+          allow get: if isAcceptedParticipant(id) && canReadClip(messagePath(id,messageId));
+          allow create: if isAcceptedParticipant(id) && validClip(request.resource.data, messagePath(id,messageId));
+          allow delete: if isAcceptedParticipant(id) && canRemoveClip(messagePath(id,messageId));
+        }
       }
     }
   }

@@ -145,7 +145,7 @@ fun ShopScreen(
                 )
             }
             item {
-                ShopGrid(GlobeIcon.entries) { icon, cardModifier ->
+                ShopGrid(GlobeIcon.entries.filter { !it.seasonal && (!it.secret || state.isIconOwned(it)) }) { icon, cardModifier ->
                     val owned = state.isIconOwned(icon)
                     ShopProduct(
                         name = icon.label(language),

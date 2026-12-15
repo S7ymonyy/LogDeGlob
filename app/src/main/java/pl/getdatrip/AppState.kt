@@ -65,8 +65,25 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     private var selectedAccent by mutableStateOf(readAccent())
     val accent: AppAccent get() = selectedAccent
 
+    private var rewards by mutableStateOf(preferences.getStringSet("secret_rewards", null).orEmpty().toSet())
     private var selectedIcon by mutableStateOf(readIcon())
-    val appIcon: GlobeIcon get() = selectedIcon
+    var seasonal by mutableStateOf(preferences.getBoolean("seasonal_icon", false))
+        private set
+    private var season by mutableStateOf(seasonIcon(localDay() / 100 % 100))
+    val appIcon: GlobeIcon get() = if (seasonal) season else selectedIcon
+
+    internal fun refreshSeason() { season = seasonIcon(localDay() / 100 % 100) }
+    fun enableSeasonal(value: Boolean) {
+        seasonal = value
+        preferences.edit().putBoolean("seasonal_icon", value).apply()
+    }
+
+    internal fun unlockSecrets() {
+        val earned = rewards + secretAwards(verified, journal.visits)
+        if (earned == rewards) return
+        rewards = earned
+        preferences.edit().putStringSet("secret_rewards", earned).apply()
+    }
 
     private var satelliteEnabled by mutableStateOf(preferences.getBoolean("map_satellite", false))
     val satelliteMap: Boolean get() = satelliteEnabled
@@ -119,11 +136,12 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     val frameConfigured get() = preferences.contains("frame_v14")
     fun ownsFrame(value: Frame) = when(value) {
         Frame.Plain -> true
+        Frame.Aurora, Frame.Meridian -> value.name in rewards
         Frame.Poland -> verified.mapNotNull(::province).distinct().size == 16
         else -> value in store.frames
     }
     @Synchronized fun selectFrame(value: Frame): Boolean {
-        if (!ownsFrame(value) && (value == Frame.Poland || !purchase(prices.frame, store.copy(frames = store.frames + value)))) return false
+        if (!ownsFrame(value) && (value.secret || value == Frame.Poland || !purchase(prices.frame, store.copy(frames = store.frames + value)))) return false
         frame = value
         preferences.edit().putString("frame_v14", value.name).apply()
         return true
@@ -276,13 +294,20 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     fun isAccentOwned(accent: AppAccent): Boolean = accent !in premiumAppAccents || accent in store.accents
 
     fun setAppIcon(icon: GlobeIcon) {
-        if (selectedIcon == icon || !isIconOwned(icon)) return
+        if (!isIconOwned(icon)) return
+        if (seasonal) enableSeasonal(false)
+        if (selectedIcon == icon) return
 
         selectedIcon = icon
         preferences.edit().putString("app_icon", icon.name).apply()
     }
 
-    fun isIconOwned(icon: GlobeIcon): Boolean = icon == GlobeIcon.Og || store.iconPackOwned || icon in store.icons
+    fun isIconOwned(icon: GlobeIcon): Boolean = when {
+        icon == GlobeIcon.Og -> true
+        icon.seasonal -> false
+        icon.secret -> icon.name in rewards
+        else -> store.iconPackOwned || icon in store.icons
+    }
 
     fun setSatelliteMap(enabled: Boolean) {
         if (satelliteEnabled == enabled) return
@@ -302,6 +327,7 @@ class AppState private constructor(context: Context, private val scope: Coroutin
     @Synchronized
     fun purchaseIcon(icon: GlobeIcon): Boolean {
         if (isIconOwned(icon)) return true
+        if (icon !in premiumGlobeIcons) return false
         return purchase(prices.icon, store.copy(icons = store.icons + icon))
     }
 

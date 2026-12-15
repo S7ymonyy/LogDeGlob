@@ -62,6 +62,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,10 @@ import pl.getdatrip.SocialState
 import pl.getdatrip.decodeProfilePhoto
 import pl.getdatrip.ui.theme.GetDaTripDesign
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.Map
 import pl.getdatrip.AppState
+import pl.getdatrip.voiceBytes
 import androidx.compose.ui.graphics.Color
 import pl.getdatrip.Frame
 import pl.getdatrip.ui.theme.tripSurface
@@ -110,6 +114,8 @@ fun ProfileScreen(
     onLeaderboard: () -> Unit,
     onConversation: (SocialFriend) -> Unit,
     onJournal: () -> Unit,
+    onTracks: () -> Unit,
+    onShared: () -> Unit,
     onTeams: () -> Unit,
     navigationClearance: Dp = 0.dp,
 ) {
@@ -145,6 +151,8 @@ fun ProfileScreen(
     ) {
         item { SocialTitle(tr("Profil", "Profile", "Profil", "Perfil")) }
         item { PassportEntry(state, onJournal) }
+        item { SocialLink(word("Tryb podróży","Trip mode"), Icons.Rounded.Route, onTracks) }
+        if (profile != null) item { SocialLink(word("Wspólne miejsca","Shared places"), Icons.Rounded.Map, onShared) }
         if (profile!=null) item { SocialLink(word("Grupy podróżnicze","Travel groups"),Icons.Rounded.Groups,onTeams) }
         if (profile == null) {
             item {
@@ -588,6 +596,7 @@ private fun ConversationScreen(
                 val pinned = message.id == social.pinnedMessageId
                 MessageBubble(
                     message = message,
+                    listen = { voiceBytes(social.threadMessages(friend).document(message.id)) },
                     own = own,
                     pinned = pinned,
                     canDelete = own && !social.chatDeletionBlocked && !social.loading,
@@ -624,7 +633,10 @@ private fun ConversationScreen(
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
-            FilledTonalIconButton(
+            key(profile.uid, friend.friendshipId) {
+                VoiceButton(!social.loading) { social.sendRecording(friend, profile, it) }
+            }
+            if (draft.isNotBlank()) FilledTonalIconButton(
                 onClick = {
                     val submittedDraft = draft
                     social.sendMessage(submittedDraft.trim()) {
@@ -662,6 +674,7 @@ private fun ConversationScreen(
 @Composable
 private fun MessageBubble(
     message: SocialMessage,
+    listen: suspend () -> ByteArray,
     own: Boolean,
     pinned: Boolean,
     canDelete: Boolean,
@@ -704,7 +717,8 @@ private fun MessageBubble(
                     .padding(horizontal = 13.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(message.text, color = content, style = MaterialTheme.typography.bodyMedium)
+                if (message.voiceMs != null) AudioPlayer(message.voiceMs, listen)
+                else Text(message.text, color = content, style = MaterialTheme.typography.bodyMedium)
                 if (message.senderEmoji!=null || message.readerEmoji!=null)
                     Text(listOfNotNull(message.senderEmoji,message.readerEmoji).joinToString("  "))
                 if (time != null || message.editedAtMillis != null || pinned) {
@@ -760,7 +774,7 @@ private fun MessageBubble(
                     },
                 )
                 if (own) {
-                    DropdownMenuItem(
+                    if (message.voiceMs == null) DropdownMenuItem(
                         text = { Text(tr("Edytuj wiadomość", "Edit message", "Nachricht bearbeiten", "Editar mensaje")) },
                         enabled = !busy,
                         onClick = {

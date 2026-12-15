@@ -71,6 +71,17 @@ internal fun TravelBackdrop(state: AppState, visible: Boolean, behindIntro: Bool
         }
     }
     Panel {
+        Row(Modifier.fillMaxWidth().toggleable(state.seasonal, role = Role.Switch,
+            onValueChange = state::enableSeasonal), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(androidx.compose.ui.res.painterResource(state.appIcon.drawable), null, Modifier.size(44.dp))
+            Column(Modifier.weight(1f)) {
+                Text(word("Ikona sezonowa","Seasonal icon"), fontWeight = FontWeight.Bold)
+                Muted(state.appIcon.label(state.language))
+            }
+            Switch(state.seasonal, null)
+        }
+        HorizontalDivider()
         Text(word("Tło aplikacji","App background"),fontWeight=FontWeight.Bold)
         val labels=listOf(word("Paski","Ribbons"),word("Zorza","Aurora"),word("Zachód","Sunset"),word("Moje zdjęcie","My photo"))
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -177,6 +188,8 @@ internal fun TravelBackdrop(state: AppState, visible: Boolean, behindIntro: Bool
 @Composable internal fun FrameRing(frame:Frame,content:@Composable ()->Unit) {
     if(frame==Frame.Plain) { content();return }
     val colors=when(frame) {
+        Frame.Aurora -> listOf(Color(0xFF76FFD0),Color(0xFF40B5FF),Color(0xFFAB66FF))
+        Frame.Meridian -> listOf(Color(0xFFFAE3AA),Color(0xFFFF9155),Color(0xFFED4A74))
         Frame.Tide -> listOf(Color(0xFF59F5D7),Color(0xFF386BFF))
         Frame.Solar -> listOf(Color(0xFFFFD848),Color(0xFFFF6737))
         Frame.Dusk -> listOf(Color(0xFFF878DB),Color(0xFF6947FF))
@@ -187,10 +200,11 @@ internal fun TravelBackdrop(state: AppState, visible: Boolean, behindIntro: Bool
 
 @Composable internal fun FrameShop(state:AppState, onPick:(Frame)->Unit) {
     Panel {
-        val names=listOf(word("Bez ramki","No frame"),word("Ocean","Ocean"),word("Zmierzch","Dusk"),word("Słońce","Sun"),word("Polska","Poland"))
+        val names=listOf(word("Bez ramki","No frame"),word("Ocean","Ocean"),word("Zmierzch","Dusk"),word("Słońce","Sun"),word("Polska","Poland"),word("Zorza","Aurora"),word("Południk","Meridian"))
         Text(word("Ramki profilowe","Profile frames"),style=MaterialTheme.typography.titleLarge)
         Frame.entries.forEach { frame ->
             val owned=state.ownsFrame(frame)
+            if (frame.secret && !owned) return@forEach
             val selected=state.frame==frame
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 FrameRing(frame) { Icon(Icons.Rounded.Person,null,Modifier.size(29.dp)) }

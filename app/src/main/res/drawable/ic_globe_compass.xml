@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:name="tile" android:fillColor="#0B373D"
+        android:pathData="M28,4 H80 C95,4 104,13 104,28 V80 C104,95 95,104 80,104 H28 C13,104 4,95 4,80 V28 C4,13 13,4 28,4 Z" />
+    <path android:name="ribbon1" android:fillColor="#115B69"
+        android:pathData="M4,62 C42,39 66,51 104,28 L104,36 C66,59 42,47 4,70 Z" />
+    <path android:name="ribbon2" android:fillColor="#159887"
+        android:pathData="M4,72 C42,49 66,61 104,38 L104,43 C66,66 42,54 4,77 Z" />
+    <path android:name="ribbon3" android:fillColor="#0A716A"
+        android:pathData="M4,79 C42,56 66,68 104,45 L104,47 C66,70 42,58 4,81 Z" />
+    <path android:name="globe" android:fillColor="#0B4D59"
+        android:strokeColor="#FCE9BF" android:strokeWidth="3"
+        android:pathData="M54,22 A32,32 0,1 1,54,86 A32,32 0,1 1,54,22 Z" />
+    <path android:name="land" android:fillColor="#FFB663"
+        android:pathData="M68,32 L61,61 L40,76 L47,47 Z M51,54 A3,3 0,1 0,57,54 A3,3 0,1 0,51,54 Z M30,54 L40,51 L40,57 Z M78,54 L68,57 L68,51 Z" />
+    <path android:name="spark" android:fillColor="#FFFFE7"
+        android:pathData="M75,21 Q76,29 84,30 Q76,31 75,39 Q74,31 66,30 Q74,29 75,21 Z" />
+</vector>

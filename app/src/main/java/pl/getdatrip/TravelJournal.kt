@@ -26,7 +26,20 @@ internal data class Visit(val placeId: String, val at: Long, val day: Int)
 internal data class OfflineFix(val lat: Double, val lon: Double, val at: Long, val day: Int, val credit: Boolean, val explicit: Boolean)
 internal enum class Startup { Ribbons, Orbit, Off }
 internal enum class Backdrop { Stripes, Aurora, Sunset, Photo }
-enum class Frame { Plain, Tide, Dusk, Solar, Poland }
+enum class Frame { Plain, Tide, Dusk, Solar, Poland, Aurora, Meridian }
+internal val Frame.secret get() = this == Frame.Aurora || this == Frame.Meridian
+
+internal fun secretAwards(places: List<Place>, visits: List<Visit>): Set<String> {
+    val valid = places.filterNot { it.manuallyAdded }
+    val ids = valid.mapTo(hashSetOf()) { it.id }
+    val days = visits.filter { it.day > 0 && it.placeId in ids }.groupBy { it.day }
+    return buildSet {
+        if (days.values.any { day -> day.distinctBy { it.placeId }.size >= 3 }) add(GlobeIcon.Comet.name)
+        if (valid.map { it.countryCode.uppercase(Locale.ROOT) }.filter { it.length == 2 }.distinct().size >= 2) add(GlobeIcon.Compass.name)
+        if (days.size >= 3) add(Frame.Aurora.name)
+        if (ids.size >= 5) add(Frame.Meridian.name)
+    }
+}
 internal const val FRAME_PRICE = 2
 
 internal class TravelJournal(private val prefs: SharedPreferences) {

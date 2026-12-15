@@ -46,7 +46,16 @@ enum class GlobeIcon(
     Ocean("LauncherOcean", R.drawable.ic_globe_ocean, "Ocean", "Ocean", "Ozean", "Océano"),
     Forest("LauncherForest", R.drawable.ic_globe_forest, "Las", "Forest", "Wald", "Bosque"),
     Sunset("LauncherSunset", R.drawable.ic_globe_sunset, "Zachód", "Sunset", "Sonnenuntergang", "Atardecer"),
-    Night("LauncherNight", R.drawable.ic_globe_night, "Noc", "Night", "Nacht", "Noche");
+    Night("LauncherNight", R.drawable.ic_globe_night, "Noc", "Night", "Nacht", "Noche"),
+    Spring("LauncherSpring", R.drawable.ic_globe_spring, "Wiosna", "Spring", "Frühling", "Primavera"),
+    Summer("LauncherSummer", R.drawable.ic_globe_summer, "Lato", "Summer", "Sommer", "Verano"),
+    Autumn("LauncherAutumn", R.drawable.ic_globe_autumn, "Jesień", "Autumn", "Herbst", "Otoño"),
+    Winter("LauncherWinter", R.drawable.ic_globe_winter, "Zima", "Winter", "Winter", "Invierno"),
+    Comet("LauncherComet", R.drawable.ic_globe_comet, "Kometa", "Comet", "Komet", "Cometa"),
+    Compass("LauncherCompass", R.drawable.ic_globe_compass, "Kompas", "Compass", "Kompass", "Brújula");
+
+    val seasonal get() = this in Spring..Winter
+    val secret get() = this == Comet || this == Compass
 
     fun label(language: AppLanguage): String = language.text(polish, english, german, spanish)
 }
@@ -55,7 +64,14 @@ internal val newPremiumAppAccents = listOf(AppAccent.Lavender, AppAccent.Amber, 
 val premiumAppAccents = listOf(AppAccent.Rose, AppAccent.Blue, AppAccent.Black, AppAccent.Yellow, AppAccent.Mint) +
     newPremiumAppAccents + listOf(AppAccent.Coral, AppAccent.Ice, AppAccent.Mulberry, AppAccent.Sand, AppAccent.Slate)
 
-val premiumGlobeIcons = GlobeIcon.entries.filter { it != GlobeIcon.Og }
+val premiumGlobeIcons = GlobeIcon.entries.filter { it != GlobeIcon.Og && !it.seasonal && !it.secret }
+
+internal fun seasonIcon(month: Int): GlobeIcon = when(month) {
+    in 3..5 -> GlobeIcon.Spring
+    in 6..8 -> GlobeIcon.Summer
+    in 9..11 -> GlobeIcon.Autumn
+    else -> GlobeIcon.Winter
+}
 
 
 // Each badge makes all remaining launcher icons one point cheaper.

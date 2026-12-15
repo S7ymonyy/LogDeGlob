@@ -14,6 +14,27 @@ Android 6.0+ · Kotlin · Jetpack Compose · Material 3
 - **Punkty.** Za każde 3 różne miejscowości potwierdzone lokalizacją telefonu dostajesz 1 punkt. Ręczne dodanie miejsca przyciskiem **+** nie daje punktów.
 - **Wygląd.** Przy starcie Twoją ikonę odsłaniają Paski lub Orbita. W sekcji **Ustawienia → Wygląd** znajdziesz motyw AMOLED, efekt Liquid Glass i suwak szybkości animacji. Aplikacja obsługuje 12 języków.
 
+### Co nowego w 4.0
+
+- **Głosówki.** W wiadomościach prywatnych i w grupie dotknij mikrofonu, wybierz **Nagraj** i zezwól na dostęp do mikrofonu. Masz 30 sekund. Odsłuchaj nagranie, nagraj je jeszcze raz lub wybierz **Wyślij**. Wyjście z aplikacji podczas nagrywania przerywa zapis. Do odtworzenia otrzymanej wiadomości potrzebujesz internetu.
+- **Pocztówki głosowe.** Otwórz zapisaną miejscowość. Pod odnośnikiem do zdjęć możesz nagrać dźwięk fal, ulicy albo własne wspomnienie. Odsłuchuj i usuwaj pocztówki w tym samym miejscu. Zostają na telefonie.
+- **Tryb podróży.** W **Profilu** wybierz **Tryb podróży → Rozpocznij podróż**. Zezwól na dokładną lokalizację i powiadomienia. Pierwszy odczyt GPS zaczyna ślad. Zakończ zapis w aplikacji lub z powiadomienia. Dotknij mapy przy zapisanej trasie, aby zobaczyć przebieg. Dystans jest przybliżony. Bez odczytów GPS trasa nie zostanie zapisana.
+- **Wspólne miejsca.** Wybierz **Profil → Wspólne miejsca → znajomy**. Każda osoba zaznacza do 40 swoich miejsc z GPS i wybiera **Udostępnij**. Na mapie pojawią się wspólne pozycje. Różne identyfikatory miejsc mogą uniemożliwić dopasowanie. Aby cofnąć dostęp, użyj **Cofnij udostępnianie**.
+- **Wypad na weekend.** Dodaj cele w **Profil → Mój paszport → Chcę odwiedzić**. Wybierz punkt startowy lub GPS i dotknij **Zaproponuj wyjazd**. Aplikacja sprawdzi prognozę dla maksymalnie sześciu najbliższych celów i zaproponuje do trzech. Uwzględnia odległość w linii prostej, opady, temperaturę i burze.
+- **Ikona sezonowa.** W **Ustawienia → Wygląd** włącz bezpłatną zmianę ikony wraz z porą roku. Aplikacja sprawdza miesiąc przy otwarciu, według pór roku na półkuli północnej. Ręczny wybór ikony wyłącza automat.
+- **Sekretne osiągnięcia.** W **Profil → Mój paszport → Wyzwania** znajdziesz wskazówki do zdobycia dwóch ikon i dwóch ramek. Dotychczasowe wizyty z GPS też się liczą.
+
+<details>
+<summary>Prywatność w wersji 4.0</summary>
+
+Ślady GPS i pocztówki są lokalne. Nie wchodzą do kopii ZIP. Usuń pocztówki przed usunięciem miejsca, jeśli chcesz skasować pliki. Szczegółowa mapa pobiera kafelki dla wyświetlanego obszaru. Tryb podróży jest niezależny od udostępniania lokalizacji i automatycznego dodawania miejsc. Wyłącz te funkcje osobno, jeśli ich nie potrzebujesz.
+
+Udostępnienie miejsc zapisuje w Firestore czas udostępnienia oraz skróty SHA-256 powiązane z konkretną parą znajomych. Pomija daty wizyt i współrzędne. Znajomy może sprawdzać odgadnięte nazwy lub identyfikatory. Po zmianie listy zatwierdź wybór ponownie lub cofnij dostęp. Samo usunięcie miejscowości z telefonu nie zmienia udostępnionej listy.
+
+Wysłane głosówki są przechowywane w Firestore jako metadane wiadomości i nagranie AAC do 160 KiB. Dostęp mają uczestnicy rozmowy lub członkowie aktywnej grupy. Brak szyfrowania od końca do końca. Usuń własne głosówki przed opuszczeniem grupy, jeśli chcesz je wycofać. W prywatnym czacie obowiązuje blokada usuwania. Zasady dostępu sprawdzają rozmiar i strukturę danych. Nie badają zawartości dźwięku.
+
+</details>
+
 ### Co nowego w 3.0
 
 - **Paszport w Profilu.** Otwórz **Profil → Mój paszport**, aby zobaczyć swój poziom, XP, stemple i podróże. Nie musisz się logować. Widżety prowadzą do Profilu, a lista miejsc zaczyna się od Twoich miejscowości.
@@ -75,7 +96,7 @@ Dotknij **+**, wyszukaj miejscowość i wybierz **+** obok wyniku. Dotknij zapis
 
 Każdy płatny kolor akcentu kosztuje 1 punkt. Przed pierwszą odznaką ikona kosztuje 5 punktów, a pełny pakiet pięciu ikon 25 punktów. Oryginalna ikona **GetDaTrip OG** jest bezpłatna.
 
-Aktualizacja z 1.3, 1.4, 2.0 lub testowej 2.1 do 3.0 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
+Aktualizacja z 1.3, 1.4, 2.0, testowej 2.1 lub 3.0 do 4.0 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
 
 </details>
 
@@ -89,11 +110,11 @@ Aktualizacja z 1.3, 1.4, 2.0 lub testowej 2.1 do 3.0 zachowuje miejsca, zdjęcia
 **Funkcje społecznościowe we własnej kompilacji**
 
 1. W [konsoli Firebase](https://console.firebase.google.com/) zarejestruj aplikację Android z identyfikatorem `pl.getdatrip`. Dodaj odciski SHA-1 i SHA-256 swojego certyfikatu z raportu `./gradlew signingReport`.
-2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Album wymaga reguł z wydania 3.0. Są takie same jak w testowej wersji 2.1. Zachowują one obsługę starszych grup, reakcji i ramek. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
+2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Głosówki, wspólne miejsca i nowe ramki wymagają [pełnych reguł 4.0](firestore.rules). To prototyp do weryfikacji przed wdrożeniem produkcyjnym. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
 3. Pobierz zaktualizowany plik `google-services.json` i umieść go w katalogu `app/`. Zsynchronizuj Gradle i ponownie zbuduj aplikację.
 4. Aby sprawdzić zaproszenia i czat, zaloguj się na dwa różne konta Google na urządzeniach z usługami Google Play. Użyj kodu z zakładki **Profil** i zaakceptuj zaproszenie na drugim koncie.
 
-Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v3.0` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
+Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v4.0` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
 
 </details>
 
@@ -106,6 +127,27 @@ Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie
 - **Friends.** Sign in with Google to invite friends by code or NFC, exchange messages and compare scores on the leaderboard.
 - **Points.** Earn 1 point for every 3 distinct places confirmed by your phone’s location. Adding a place manually with **+** earns no points.
 - **Appearance.** Choose Ribbons or Orbit to reveal your icon at launch. Open **Settings → Appearance** to select the AMOLED theme, enable Liquid Glass or adjust animation speed. The app supports 12 languages.
+
+### New in 4.0
+
+- **Voice messages.** Tap the microphone in a direct or group chat, press **Record** and grant microphone access. Preview up to 30 seconds, record again or choose **Send**. Leaving the app during capture cancels recording. Playing a received message requires an internet connection.
+- **Voice postcards.** Open a saved place and record the sound of the shore, a city street or your own story below the photo link. Play and delete recordings there. They stay on the phone.
+- **Trip mode.** Go to **Profile → Trip mode → Start trip**. Allow precise location and notifications. The first GPS fix starts the track. Stop in the app or from the notification. Tap the map icon beside a saved trip to view its route. Distance is approximate. Trips without a GPS fix are discarded.
+- **Shared places.** Go to **Profile → Shared places** and choose a friend. Each person picks up to 40 GPS places and taps **Share**. The map shows the overlap. Different identifiers can prevent a match. Choose **Stop sharing** to revoke access.
+- **Weekend getaway.** Add destinations under **Profile → My passport → Wishlist**. Select a starting place or GPS and tap **Suggest a trip**. The app checks forecasts for up to six nearby destinations and suggests up to three based on straight-line distance, rain, temperature and storms.
+- **Seasonal icon.** Opt in under **Settings → Appearance**. Four free designs follow the Northern Hemisphere seasons. The app checks the month when opened. Selecting a specific icon disables automatic changes.
+- **Secret achievements.** Find hints under **Profile → My passport → Challenges**. Existing GPS visits count toward two special launcher icons and two profile frames.
+
+<details>
+<summary>Privacy in 4.0</summary>
+
+GPS tracks and postcards stay on the device and are excluded from ZIP backups. Delete postcards before removing a place to erase the audio files. The street map requests tiles for the visible area. Trip mode is independent of location sharing and automatic place detection. Turn those options off separately if needed.
+
+Sharing writes the time of sharing and pair-specific SHA-256 hashes to Firestore. These omit visit dates and coordinates. A friend can test guessed place names or IDs. Submit a new selection or stop sharing to change access. Removing a place from the phone leaves the shared selection unchanged.
+
+Sent voice messages consist of metadata and up to 160 KiB of AAC audio in Firestore. Only chat participants or active group members have access through the app. There is no end-to-end encryption. Delete your recordings before leaving a group to withdraw them. Direct chats respect the deletion lock. Security rules check size and structure but cannot inspect audio content.
+
+</details>
 
 ### New in 3.0
 
@@ -168,7 +210,7 @@ Tap **+**, search for a place and tap **+** next to the result. Tap a saved plac
 
 Each paid accent color costs 1 point. Before your first badge, icons cost 5 points each or 25 points for all five. The original **GetDaTrip OG** icon is free.
 
-To keep your places, photos, points and purchases, install the 3.0 APK over 1.3, 1.4, 2.0 or the 2.1 preview using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
+To keep your places, photos, points and purchases, install the 4.0 APK over 1.3, 1.4, 2.0, the 2.1 preview or 3.0 using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
 
 </details>
 
@@ -182,16 +224,16 @@ To keep your places, photos, points and purchases, install the 3.0 APK over 1.3,
 **Social features in your own build**
 
 1. Register the Android app in the [Firebase console](https://console.firebase.google.com/) using the application ID `pl.getdatrip`. Run `./gradlew signingReport` and add your signing certificate’s SHA-1 and SHA-256 fingerprints.
-2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. The album requires the 3.0 rules (unchanged since the 2.1 preview), which retain support for existing groups, reactions and frames. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
+2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Voice messages, shared places and new frames require the [full 4.0 rules](firestore.rules). These rules are a prototype for review before production use. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
 3. Download the updated `google-services.json` file and place it in `app/`. Sync Gradle and rebuild the app.
 4. To test invitations and chat, sign in with two different Google accounts on devices with Google Play services. Use the code from **Profile** and accept the invitation on the second account.
 
-**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v3.0` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
+**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v4.0` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
 
 </details>
 
 <details>
-<summary>Podpis APK 3.0 · APK 3.0 signing certificate</summary>
+<summary>Podpis APK 4.0 · APK 4.0 signing certificate</summary>
 
 | Parametr / Setting | Wartość / Value |
 | --- | --- |

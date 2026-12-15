@@ -171,6 +171,7 @@ internal fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, 
                                 }
                             }
                         }
+                        if (state.wishlist.isNotEmpty()) item { WeekendPanel(state, place) }
                         item { Muted(word("Zapisane cele","Saved destinations")+"  ·  ${state.wishlist.size}") }
                         if (state.wishlist.isEmpty()) item { Muted(word("Dotknij zakładki przy wyniku wyszukiwania. Wizyta potwierdzona przez GPS usuwa cel z planów.",
                             "Tap a bookmark in search results. A GPS-confirmed visit clears that destination.")) }
@@ -184,7 +185,10 @@ internal fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, 
                             }
                         }
                     }
-                    3 -> item { Challenges(stats,shop) }
+                    3 -> {
+                        item { SecretRewards(state) }
+                        item { Challenges(stats,shop) }
+                    }
                     4 -> item { WrappedPanel(state,stats) }
                 }
             }
@@ -335,4 +339,42 @@ internal fun dateLabel(day: Int) = "%02d.%02d.%04d".format(Locale.ROOT,day%100, 
     if (confirm) TripDialog(onDismissRequest={confirm=false},title={Text(word("Usunąć oczekujące pozycje?","Delete pending locations?"))},
         confirmButton={TextButton({state.journal.clearQueue();confirm=false}) {Text(word("Usuń","Delete"))}},
         dismissButton={TextButton({confirm=false}) {Text(word("Anuluj","Cancel"))}})
+}
+
+@Composable
+private fun SecretRewards(state: AppState) {
+    Panel {
+        Text(word("Sekretne osiągnięcia","Secret achievements"), style=MaterialTheme.typography.titleLarge)
+        val hints = listOf(
+            word("3 miejsca w jeden dzień","3 places in one day"),
+            word("2 kraje","2 countries"),
+            word("3 dni z wizytami","3 days with visits"),
+            word("5 miejsc z GPS","5 GPS places")
+        )
+        val icons = listOf(GlobeIcon.Comet, GlobeIcon.Compass)
+        val frames = listOf(Frame.Aurora, Frame.Meridian)
+        val labels = listOf(word("Zorza","Aurora"),word("Południk","Meridian"))
+        hints.forEachIndexed { index, hint ->
+            val icon = icons.getOrNull(index)
+            val frame = frames.getOrNull(index - icons.size)
+            val earned = if (icon != null) state.isIconOwned(icon) else state.ownsFrame(checkNotNull(frame))
+            val active = if (icon != null) state.appIcon == icon else state.frame == frame
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!earned) Icon(Icons.Rounded.Lock, null, Modifier.size(36.dp), tint=GetDaTripDesign.colors.mutedText)
+                else if (icon != null) Image(androidx.compose.ui.res.painterResource(icon.drawable),null,Modifier.size(40.dp))
+                else FrameRing(checkNotNull(frame)) { Icon(Icons.Rounded.Person, null) }
+                Column(Modifier.weight(1f)) {
+                    Text(if (earned) icon?.label(state.language) ?: labels[index - icons.size] else "???",
+                        fontWeight=FontWeight.Bold)
+                    Muted(hint)
+                }
+                if (earned) {
+                    if (active) Icon(Icons.Rounded.CheckCircle, null, tint=GetDaTripDesign.colors.accent)
+                    else TextButton({
+                        if (icon != null) state.setAppIcon(icon) else state.selectFrame(checkNotNull(frame))
+                    }) { Text(word("Wybierz","Select")) }
+                }
+            }
+        }
+    }
 }

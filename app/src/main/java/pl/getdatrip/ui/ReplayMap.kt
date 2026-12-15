@@ -15,6 +15,7 @@ import pl.getdatrip.tripCamera
 // Fixed camera and a separate foreground let the map reuse its tiles while the
 // line animates. Export snapshots the same base map without the live overlay.
 internal class ReplayMap(context: Context, private val stops: List<TripStop>, private val dark: Boolean,
+    private val closeUp: Boolean = false,
     private val ready: (ReplayMap) -> Unit) :
     MapView(configureMap(context), createTileProvider(context, satellite = false)) {
     private var loading: Job? = null
@@ -37,7 +38,7 @@ internal class ReplayMap(context: Context, private val stops: List<TripStop>, pr
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         if (!changed || width <= 0 || height <= 0) return
-        val camera = tripCamera(stops, width, height, TileSystem.getTileSize())
+        val camera = tripCamera(stops, width, height, TileSystem.getTileSize(), if (closeUp) 17.0 else 12.0)
         controller.setZoom(camera.zoom)
         controller.setCenter(GeoPoint(camera.lat, camera.lon))
         val w = width
@@ -102,6 +103,35 @@ internal class RouteDrawing(
     private val ink = Color.rgb(24, 25, 45)
     private val u = width / 360f
 
+    fun preview(canvas: Canvas, track: Boolean) {
+        if (track) {
+            trail.reset()
+            trail.moveTo(stops.first().x, stops.first().y)
+            for (p in stops) trail.lineTo(p.x, p.y)
+            pen.style = Paint.Style.STROKE
+            pen.color = ink
+            pen.strokeWidth = 6f * u
+            canvas.drawPath(trail, pen)
+            pen.strokeWidth = 3.2f * u
+            pen.color = color
+            canvas.drawPath(trail, pen)
+            pen.style = Paint.Style.FILL
+        }
+        pen.textSize = 11f * u
+        pen.textAlign = Paint.Align.CENTER
+        for ((i, point) in stops.withIndex()) {
+            if (track && i != 0 && i != stops.lastIndex) continue
+            pen.color = if (!track) color else if (i == 0) 0xFF76FFBB.toInt() else 0xFFFF936E.toInt()
+            canvas.drawCircle(point.x, point.y, (if (track) 8 else 13) * u, pen)
+            pen.color = ink
+            canvas.drawCircle(point.x, point.y, (if (track) 4 else 10) * u, pen)
+            pen.color = Color.WHITE
+            if (!track) canvas.drawText((i+1).toString(), point.x, point.y + 4f*u, pen)
+        }
+        pen.textAlign = Paint.Align.LEFT
+        credit(canvas)
+    }
+
     fun draw(canvas: Canvas, position: Float) {
         val index = position.toInt().coerceIn(stops.indices)
         val a = stops[index]
@@ -146,6 +176,10 @@ internal class RouteDrawing(
         canvas.drawRoundRect(lx, ly - 11f * u, lx + w, ly + 11f * u, 8f * u, 8f * u, pen)
         pen.color = Color.WHITE
         canvas.drawText(visible, lx + 8f * u, ly + 4f * u, pen)
+        credit(canvas)
+    }
+
+    private fun credit(canvas: Canvas) {
         pen.textSize = 10f * u
         val credit = "© OpenStreetMap contributors"
         val left = width - pen.measureText(credit) - 22f * u

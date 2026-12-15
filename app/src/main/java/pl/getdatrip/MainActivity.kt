@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Destination { Home, Places, Weather, Gallery, Settings, Map, Profile, Messages, Shop, Leaderboard, Journal, Teams }
+private enum class Destination { Home, Places, Weather, Gallery, Settings, Map, Profile, Messages, Shop, Leaderboard, Journal, Teams, Tracks, Shared }
 private enum class LocationAction { AddPlace, AddPlaceWithoutPoints, EnableAutomaticAdding, ShowDistances, ShowMapLocation, ShareLocation }
 
 private enum class MainTab(
@@ -161,10 +161,11 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
     }
     LaunchedEffect(social, state.earnedPoints) { social.syncScore(state.earnedPoints) }
     LaunchedEffect(social.profile, social.friends) { friendLocations.updateFriends(social.profile, social.friends) }
+    LaunchedEffect(state.verified, state.journal.visits) { state.unlockSecrets() }
     LaunchedEffect(state.appIcon) { applyLauncherIcon(activity, state.appIcon) }
 
     val fromWidget = activity.intent?.action in setOf("pl.getdatrip.PLANS", "pl.getdatrip.BOOK")
-    var destination by rememberSaveable { mutableStateOf(if (fromWidget) Destination.Profile else Destination.Home) }
+    var destination by rememberSaveable { mutableStateOf(if (activity.intent?.action == TRACK_ACTION) Destination.Tracks else if (fromWidget) Destination.Profile else Destination.Home) }
     var plansRequested by rememberSaveable { mutableStateOf(activity.intent?.action == "pl.getdatrip.PLANS") }
     var journalPage by rememberSaveable { mutableStateOf(0) }
     var travelOrigin by rememberSaveable { mutableStateOf(Destination.Home) }
@@ -180,6 +181,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
     LaunchedEffect(activity, state) {
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
+                state.refreshSeason()
                 state.retryOffline()
                 delay(if (state.journal.pending.isEmpty()) 30_000L else 12_000L)
             }
@@ -296,7 +298,7 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
 
     val goBack: () -> Unit = {
         destination = when (destination) {
-            Destination.Journal -> Destination.Profile
+            Destination.Journal, Destination.Tracks, Destination.Shared -> Destination.Profile
             Destination.Teams -> travelOrigin
             Destination.Weather -> weatherOrigin
             Destination.Gallery -> galleryOrigin
@@ -488,6 +490,8 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                             Destination.Journal -> pl.getdatrip.ui.TravelScreen(
                                 state, journalPage, { journalPage = it }, goBack, onPlace, onGallery, showShop
                             )
+                            Destination.Tracks -> pl.getdatrip.ui.TrackScreen(goBack)
+                            Destination.Shared -> pl.getdatrip.ui.SharedPlacesScreen(state, social, goBack)
                             Destination.Teams -> pl.getdatrip.ui.TeamScreen(social, state, goBack)
                             Destination.Home -> HomeScreen(
                                 state = state,
@@ -555,6 +559,8 @@ private fun LogDeGlobeContent(activity: ComponentActivity, state: AppState) {
                             Destination.Profile -> ProfileScreen(
                                 state = state,
                                 onJournal = openJournal,
+                                onTracks = { destination = Destination.Tracks },
+                                onShared = { destination = Destination.Shared },
                                 onTeams = openTeams,
                                 social = social,
                                 onShop = showShop,

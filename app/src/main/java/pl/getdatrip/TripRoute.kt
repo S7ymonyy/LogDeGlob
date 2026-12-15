@@ -21,7 +21,7 @@ internal data class TripCamera(val lat: Double, val lon: Double, val zoom: Doubl
 
 // Fit the smallest arc of longitude so a trip across the date line does not
 // zoom out to the other side of the planet.
-internal fun tripCamera(stops: List<TripStop>, width: Int, height: Int, tile: Int): TripCamera {
+internal fun tripCamera(stops: List<TripStop>, width: Int, height: Int, tile: Int, maxZoom: Double = 12.0): TripCamera {
     require(stops.isNotEmpty())
     val x = stops.map { (it.place.longitude + 180.0) / 360.0 }.sorted()
     val y = stops.map {
@@ -42,7 +42,7 @@ internal fun tripCamera(stops: List<TripStop>, width: Int, height: Int, tile: In
     val middleY = y.min() + spanY * .5
     val scale = min(width * .80 / spanX.coerceAtLeast(1e-8), height * .71 / spanY.coerceAtLeast(1e-8))
     return TripCamera(Math.toDegrees(atan(sinh(PI * (1.0 - 2.0 * middleY)))),
-        ((start + spanX * .5) % 1.0) * 360.0 - 180.0, log2(scale / tile.coerceAtLeast(1)).coerceIn(0.0, 12.0))
+        ((start + spanX * .5) % 1.0) * 360.0 - 180.0, log2(scale / tile.coerceAtLeast(1)).coerceIn(0.0, maxZoom))
 }
 
 // Each stop has a short hold for its photograph, followed by travel to the next.

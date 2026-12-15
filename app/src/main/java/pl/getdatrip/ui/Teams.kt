@@ -21,10 +21,12 @@ import kotlinx.coroutines.tasks.await
 import pl.getdatrip.AppState
 import pl.getdatrip.SocialState
 import pl.getdatrip.SocialProfile
+import pl.getdatrip.postVoice
+import pl.getdatrip.voiceBytes
 
 private data class Participant(val uid:String,val name:String,val since:Long?,val count:Int)
 private data class Crew(val id:String,val name:String,val owner:String,val goal:Int,val members:List<String>,val players:List<Participant>)
-private data class TeamNote(val id:String,val sender:String,val text:String)
+private data class TeamNote(val id:String,val sender:String,val text:String,val uid:String?,val ms:Int?)
 
 private fun DocumentSnapshot.crew():Crew? {
     if(getBoolean("closed")==true) return null
@@ -171,7 +173,7 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
             DisposableEffect(revision) {
                 val registration=chat.orderBy("createdAt",Query.Direction.DESCENDING).limit(50).addSnapshotListener { snapshot, failure ->
                     if(failure!=null) error=true
-                    else posts=snapshot?.documents.orEmpty().map { TeamNote(it.id,it.getString("name").orEmpty(),it.getString("text").orEmpty()) }.asReversed()
+                    else posts=snapshot?.documents.orEmpty().map { TeamNote(it.id,it.getString("name").orEmpty(),it.getString("text").orEmpty(),it.getString("senderUid"),it.getLong("voiceMs")?.toInt()) }.asReversed()
                 }
                 onDispose { registration.remove() }
             }
@@ -204,13 +206,30 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
                 }
                 items(posts,key={it.id}) { post -> Panel {
                     Text(post.sender,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                    Text(post.text)
+                    if (post.ms == null) Text(post.text) else {
+                        val doc = chat.document(post.id)
+                        AudioPlayer(post.ms) { voiceBytes(doc) }
+                        if (post.uid == me.uid) {
+                            var remove by remember { mutableStateOf(false) }
+                            TextButton({ remove = true }) { Text(word("Usuń","Delete")) }
+                            if (remove) TripDialog(onDismissRequest = { remove = false },
+                                title = { Text(word("Usunąć nagranie?","Delete recording?")) },
+                                dismissButton = { TextButton({ remove = false }) { Text(word("Anuluj","Cancel")) } },
+                                confirmButton = { TextButton({
+                                    remove = false
+                                    perform {
+                                        db.batch().delete(doc.collection("audio").document("clip")).delete(doc).commit().await()
+                                    }
+                                }) { Text(word("Usuń","Delete")) } })
+                        }
+                    }
                 } }
             }
             Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                 OutlinedTextField(message,{message=it.take(1200)},label={Text(word("Wiadomość","Message"))},
                     modifier=Modifier.weight(1f),maxLines=3)
-                IconButton({
+                VoiceButton(!busy) { postVoice(chat.document(), me, true, it) }
+                if (message.isNotBlank()) IconButton({
                     val sent=message
                     perform {
                         chat.add(mapOf("senderUid" to me.uid,"name" to me.displayName,"text" to sent.trim(),"createdAt" to FieldValue.serverTimestamp())).await()

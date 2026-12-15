@@ -110,6 +110,7 @@ fun WeatherScreen(
                 Spacer(Modifier.width(7.dp))
                 Text(tr("Zdjęcia miejscowości", "Place photos", "Fotos zum Ort", "Fotos de la localidad"))
             }
+            VoicePostcards(state, photoPlace)
         }
         if (state.locationError != null) {
             NoticeCard(

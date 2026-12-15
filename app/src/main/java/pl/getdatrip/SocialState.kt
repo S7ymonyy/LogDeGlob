@@ -70,6 +70,7 @@ data class SocialMessage(
     val editedAtMillis: Long? = null,
     val senderEmoji: String? = null,
     val readerEmoji: String? = null,
+    val voiceMs: Int? = null,
 )
 
 @Stable
@@ -410,7 +411,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         val friend = activeFriend ?: return
         val cloud = database ?: return
         val updated = text.trim()
-        if (message.senderUid != uid || updated.isEmpty() || updated.length > MAX_SOCIAL_MESSAGE_LENGTH ||
+        if (message.voiceMs != null || message.senderUid != uid || updated.isEmpty() || updated.length > MAX_SOCIAL_MESSAGE_LENGTH ||
             updated == message.text
         ) return
 
@@ -457,6 +458,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
                 if (current.getString(PINNED_MESSAGE) == message.id) {
                     transaction.update(relationship, PINNED_MESSAGE, FieldValue.delete(), "updatedAt", FieldValue.serverTimestamp())
                 }
+                if (message.voiceMs != null) transaction.delete(document.collection("audio").document("clip"))
                 transaction.delete(document)
             }.await()
             if (accountUid == uid && activeFriend?.friendshipId == friend.friendshipId) onDeleted()
@@ -492,6 +494,14 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
                 }
                 if (failure == null) pinnedMessage = snapshot?.toMessage()
             }
+    }
+
+    internal fun threadMessages(friend: SocialFriend) =
+        checkNotNull(database).collection(FRIENDSHIPS).document(friend.friendshipId).collection(MESSAGES)
+
+    internal suspend fun sendRecording(friend: SocialFriend, sender: SocialProfile, clip: VoiceClip) {
+        check(sender.uid == accountUid && activeFriend?.friendshipId == friend.friendshipId)
+        postVoice(threadMessages(friend).document(), sender, false, clip)
     }
 
     fun sendMessage(text: String, onSent: () -> Unit = {}) {
@@ -773,7 +783,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         val text = getString("text") ?: return null
         val timestamp = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
         val edited = getTimestamp("editedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        return SocialMessage(id, sender, text, timestamp?.toDate()?.time, edited?.toDate()?.time, getString("senderEmoji"), getString("readerEmoji"))
+        return SocialMessage(id, sender, text, timestamp?.toDate()?.time, edited?.toDate()?.time, getString("senderEmoji"), getString("readerEmoji"), getLong("voiceMs")?.toInt()?.takeIf { it in 500..VOICE_LIMIT })
     }
 
     @SuppressLint("DiscouragedApi")
