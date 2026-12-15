@@ -85,7 +85,7 @@ import kotlin.math.sin
     val glassLevel=GetDaTripDesign.glassTransparency
     DisposableEffect(window,glass,glassLevel,motion.lightweight) {
         val supported=glass && window!=null && Build.VERSION.SDK_INT>=31 && !motion.lightweight
-        if(supported && Build.VERSION.SDK_INT>=31 && window!=null) {
+        if(supported && Build.VERSION.SDK_INT>=31) {
             val radius=(42f*(1f-kotlin.math.abs(2f*glassLevel-1f))).toInt()
             if(radius>0) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)

@@ -71,19 +71,14 @@ internal fun TravelBackdrop(state: AppState, visible: Boolean, behindIntro: Bool
         }
     }
     Panel {
-        Row(Modifier.fillMaxWidth().toggleable(state.seasonal, role = Role.Switch,
-            onValueChange = state::enableSeasonal), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(androidx.compose.ui.res.painterResource(state.appIcon.drawable), null, Modifier.size(44.dp))
-            Column(Modifier.weight(1f)) {
-                Text(word("Ikona sezonowa","Seasonal icon"), fontWeight = FontWeight.Bold)
-                Muted(state.appIcon.label(state.language))
-            }
-            Switch(state.seasonal, null)
-        }
+        var opened by rememberSaveable { mutableStateOf(false) }
+        val labels=listOf(word("Paski","Ribbons"),word("Zorza","Aurora"),word("Zachód","Sunset"),word("Moje zdjęcie","My photo"))
+        val names=listOf(word("Paski","Ribbons"),word("Orbita","Orbit"), word("Wyłączona","Off"))
+        Disclosure(word("Tło i animacje","Background and animations"), Icons.Rounded.Wallpaper,
+            opened, { opened = !opened }, labels[book.background.ordinal] + "  ·  " + names[book.intro.ordinal], flat=true)
+        if (!opened) return@Panel
         HorizontalDivider()
         Text(word("Tło aplikacji","App background"),fontWeight=FontWeight.Bold)
-        val labels=listOf(word("Paski","Ribbons"),word("Zorza","Aurora"),word("Zachód","Sunset"),word("Moje zdjęcie","My photo"))
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Backdrop.entries.forEach { style ->
                 FilterChip(book.background==style,{
@@ -124,12 +119,13 @@ internal fun TravelBackdrop(state: AppState, visible: Boolean, behindIntro: Bool
                 }
             }
         }
-        val names=listOf(word("Paski","Ribbons"),word("Orbita","Orbit"), word("Wyłączona","Off"))
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Startup.entries.forEach { value ->
                 FilterChip(book.intro==value,{book.chooseIntro(value)},label={Text(names[value.ordinal])})
             }
         }
+        AnimationSpeedSlider(state.animationSpeed, state::setAnimationSpeed,
+            androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
     }
 }
 

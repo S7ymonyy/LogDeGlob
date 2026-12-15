@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -225,18 +224,15 @@ internal fun TeamScreen(social:SocialState,state:AppState,back:()->Unit) {
                     }
                 } }
             }
-            Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                OutlinedTextField(message,{message=it.take(1200)},label={Text(word("Wiadomość","Message"))},
-                    modifier=Modifier.weight(1f),maxLines=3)
-                VoiceButton(!busy) { postVoice(chat.document(), me, true, it) }
-                if (message.isNotBlank()) IconButton({
+            MessageComposer(message, { message=it }, !busy, modifier=Modifier.padding(12.dp),
+                onVoice = { postVoice(chat.document(), me, true, it) },
+                onText = {
                     val sent=message
                     perform {
                         chat.add(mapOf("senderUid" to me.uid,"name" to me.displayName,"text" to sent.trim(),"createdAt" to FieldValue.serverTimestamp())).await()
                         if(message==sent) message=""
                     }
-                },enabled=!busy && message.isNotBlank()) {Icon(Icons.AutoMirrored.Rounded.Send,word("Wyślij","Send"))}
-            }
+                })
             if(confirm) TripDialog(onDismissRequest={confirm=false},title={Text(if(me.uid==team.owner)
                 word("Zamknąć grupę dla wszystkich?","Close this group for everyone?") else word("Opuścić grupę?","Leave this group?"))},
                 confirmButton={TextButton({

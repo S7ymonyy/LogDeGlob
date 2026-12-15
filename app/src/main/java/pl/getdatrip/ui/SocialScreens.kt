@@ -1,11 +1,5 @@
 package pl.getdatrip.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -34,20 +28,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -76,12 +66,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -101,6 +87,10 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Map
 import pl.getdatrip.AppState
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Nfc
 import pl.getdatrip.voiceBytes
 import androidx.compose.ui.graphics.Color
 import pl.getdatrip.Frame
@@ -121,28 +111,33 @@ fun ProfileScreen(
 ) {
     val profile = social.profile
     val context = LocalContext.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    var friendCode by rememberSaveable(profile?.uid) { mutableStateOf("") }
-    var invitationSent by rememberSaveable(profile?.uid) { mutableStateOf(false) }
-    var editing by rememberSaveable(profile?.uid) { mutableStateOf(false) }
-    var nfcDialogVisible by rememberSaveable(profile?.uid) { mutableStateOf(false) }
+    val owner = profile?.uid
+    val banner = if (profile != null) rememberBanner(social,profile.uid) else null
+    var friendsOpen by rememberSaveable(owner) { mutableStateOf(false) }
+    var invitesOpen by rememberSaveable(owner) { mutableStateOf(false) }
+    var query by rememberSaveable(owner) { mutableStateOf("") }
+    var viewed by rememberSaveable(owner) { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable(owner) { mutableStateOf(false) }
+    var nfc by rememberSaveable(owner) { mutableStateOf(false) }
     var photoOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickBanner by rememberSaveable { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        val owner = photoOwner
+        val requester = photoOwner
         photoOwner = null
-        if (owner != null && owner == social.profile?.uid && uri != null) social.changeProfilePhoto(uri)
-    }
-    val sendInvitation: () -> Unit = {
-        val submittedCode = friendCode.trim()
-        if (submittedCode.isNotEmpty() && !social.loading) {
-            invitationSent = false
-            keyboard?.hide()
-            social.invite(submittedCode) {
-                if (friendCode.trim() == submittedCode) friendCode = ""
-                invitationSent = true
-            }
+        if (requester != null && requester == social.profile?.uid && uri != null) {
+            if (pickBanner) social.changeBanner(uri) else social.changeProfilePhoto(uri)
         }
     }
+    fun pick(cover: Boolean) {
+        photoOwner = owner
+        pickBanner = cover
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+    val showNfc = { social.clearError(); nfc = true }
+    val incoming = social.invitations
+    val outgoing = social.outgoing
+    val accepted = social.friends
+    val filtered = remember(query,accepted) { filterFriends(accepted,query) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -150,13 +145,10 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { SocialTitle(tr("Profil", "Profile", "Profil", "Perfil")) }
-        item { PassportEntry(state, onJournal) }
-        item { SocialLink(word("Tryb podróży","Trip mode"), Icons.Rounded.Route, onTracks) }
-        if (profile != null) item { SocialLink(word("Wspólne miejsca","Shared places"), Icons.Rounded.Map, onShared) }
-        if (profile!=null) item { SocialLink(word("Grupy podróżnicze","Travel groups"),Icons.Rounded.Groups,onTeams) }
         if (profile == null) {
             item {
                 SocialCard {
+                    ProfileCover(null)
                     if (!social.configured) {
                         Text(
                             tr(
@@ -185,34 +177,24 @@ fun ProfileScreen(
         } else {
             item {
                 SocialCard {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        SocialAvatar(profile.photo, 48.dp, profile.frame)
-                        Text(
-                            profile.displayName,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 2,
-                        )
-                        TextButton(onClick = social::signOut, enabled = !social.loading) {
-                            Text(tr("Wyloguj", "Sign out", "Abmelden", "Cerrar sesión"))
+                    ProfileCover(banner)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SocialAvatar(profile.photo, 52.dp, profile.frame)
+                        Text(profile.displayName, modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis)
+                        FilledTonalIconButton({ social.clearError(); editing = true }) {
+                            Icon(Icons.Rounded.Edit, tr("Edytuj profil", "Edit profile", "Profil bearbeiten", "Editar perfil"))
+                        }
+                        IconButton(social::signOut, enabled = !social.loading) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, tr("Wyloguj", "Sign out", "Abmelden", "Cerrar sesión"))
                         }
                     }
-                    SocialLink(
-                        tr("Edytuj profil", "Edit profile", "Profil bearbeiten", "Editar perfil"),
-                        Icons.Rounded.Edit,
-                        {
-                            social.clearError()
-                            editing = true
-                        },
-                    )
                 }
             }
         }
-
+        item { PassportEntry(state, onJournal) }
         item {
             SocialLink(tr("Sklep", "Shop", "Shop", "Tienda"), Icons.Rounded.Storefront, onShop)
         }
@@ -225,94 +207,71 @@ fun ProfileScreen(
 
         if (profile != null) {
             item {
-                Text(tr("Zaproś znajomego", "Invite a friend", "Freund einladen", "Invitar a un amigo"), style = MaterialTheme.typography.titleLarge)
+                Disclosure(tr("Znajomi", "Friends", "Freunde", "Amigos"), Icons.Rounded.People,
+                    friendsOpen, { friendsOpen = !friendsOpen }, badge=accepted.size)
             }
-            item {
-                FriendCodeCard(profile)
-            }
-            item {
-                TextButton(onClick = { nfcDialogVisible = true }) {
-                    Text(tr("Dodaj przez NFC", "Add via NFC", "Per NFC hinzufügen", "Añadir por NFC"))
+            if (friendsOpen) {
+                item {
+                    FriendSearch(social, profile, query, { query = it }, showNfc)
+                }
+                if (filtered.isEmpty()) item {
+                    Muted(if (accepted.isEmpty()) word("Tu pojawią się znajomi.","Your friends will appear here.")
+                        else word("Brak wyników","No results"))
+                }
+                items(filtered,key={ "friend:" + it.uid }) { friend ->
+                    FriendRow(friend, { viewed = friend.uid }, { onConversation(friend) })
                 }
             }
             item {
-                SocialCard {
-                    OutlinedTextField(
-                        value = friendCode,
-                        onValueChange = {
-                            friendCode = it.take(80)
-                            invitationSent = false
-                        },
-                        label = { Text(tr("Kod znajomego", "Friend’s code", "Freundescode", "Código de amigo")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            imeAction = ImeAction.Send,
-                        ),
-                        keyboardActions = KeyboardActions(onSend = { sendInvitation() }),
-                    )
-                    Button(
-                        onClick = sendInvitation,
-                        enabled = friendCode.isNotBlank() && !social.loading,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(tr("Wyślij zaproszenie", "Send invitation", "Einladung senden", "Enviar invitación"))
-                    }
-                    if (invitationSent) {
-                        Text(tr("Zaproszenie wysłane.", "Invitation sent.", "Einladung gesendet.", "Invitación enviada."), style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                Disclosure(tr("Zaproszenia", "Invitations", "Einladungen", "Invitaciones"),
+                    Icons.Rounded.PersonAdd, invitesOpen, { invitesOpen = !invitesOpen }, badge=incoming.size)
             }
-            if (social.invitations.isNotEmpty()) {
-                item { Text(tr("Zaproszenia", "Invitations", "Einladungen", "Invitaciones"), style = MaterialTheme.typography.titleLarge) }
-                items(social.invitations, key = { "invitation:${it.id}" }) { invitation ->
-                    SocialCard {
-                        Text(invitation.senderName, style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { social.accept(invitation) }, enabled = !social.loading) {
-                                Text(tr("Zaakceptuj", "Accept", "Annehmen", "Aceptar"))
-                            }
-                            TextButton(onClick = { social.decline(invitation) }, enabled = !social.loading) {
-                                Text(tr("Odrzuć", "Decline", "Ablehnen", "Rechazar"))
+            if (invitesOpen) {
+                item {
+                    SocialLink(tr("Dodaj przez NFC", "Add via NFC", "Per NFC hinzufügen", "Añadir por NFC"),
+                        Icons.Rounded.Nfc, showNfc)
+                }
+                if (incoming.isEmpty() && outgoing.isEmpty()) item { Muted(word("Brak zaproszeń","No invitations")) }
+                if (social.invitations.isNotEmpty()) {
+                    item { Muted(word("Otrzymane","Received")) }
+                    items(social.invitations, key = { "invitation:${it.id}" }) { invitation ->
+                        SocialCard {
+                            Text(invitation.senderName, style = MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { social.accept(invitation) }, enabled = !social.loading) {
+                                    Text(tr("Zaakceptuj", "Accept", "Annehmen", "Aceptar"))
+                                }
+                                TextButton(onClick = { social.decline(invitation) }, enabled = !social.loading) {
+                                    Text(tr("Odrzuć", "Decline", "Ablehnen", "Rechazar"))
+                                }
                             }
                         }
                     }
                 }
-            }
-            item { Text(tr("Znajomi", "Friends", "Freunde", "Amigos"), style = MaterialTheme.typography.titleLarge) }
-            if (social.friends.isEmpty()) {
-                item { SocialNotice(tr(
-                    "Zaakceptowani znajomi pojawią się tutaj.",
-                    "Accepted friends will appear here.",
-                    "Bestätigte Freunde werden hier angezeigt.",
-                    "Aquí aparecerán tus amigos confirmados.",
-                )) }
-            }
-            items(social.friends, key = { "friend:${it.uid}" }) { friend ->
-                SocialLink(friend.displayName, Icons.AutoMirrored.Rounded.Send, { onConversation(friend) }, friend.photo,friend.frame)
+                if (outgoing.isNotEmpty()) {
+                    item { Muted(word("Wysłane","Sent") + " · " + outgoing.size) }
+                    items(outgoing,key={ "sent:" + it.uid }) { person ->
+                        SocialNotice(person.displayName.ifBlank { word("Zaproszenie wysłane.","Invitation sent.") })
+                    }
+                }
             }
         }
+        item { SocialLink(word("Tryb podróży","Trip mode"), Icons.Rounded.Route, onTracks) }
+        if (profile != null) item { SocialLink(word("Wspólne miejsca","Shared places"), Icons.Rounded.Map, onShared) }
+        if (profile!=null) item { SocialLink(word("Grupy podróżnicze","Travel groups"),Icons.Rounded.Groups,onTeams) }
     }
-
-    if (nfcDialogVisible && profile != null) {
-        FriendNfcDialog(
-            ownCode = profile.friendCode,
-            onCode = { received ->
-                friendCode = received
-                invitationSent = false
-                nfcDialogVisible = false
-            },
-            onDismiss = { nfcDialogVisible = false },
-        )
-    }
-    if (editing && profile != null) {
-        EditProfileDialog(social, profile, onDismiss = {
+    if (profile != null) key(profile.uid) {
+        if (nfc) FriendNfcDialog(social, profile, {
+            nfc = false
+            friendsOpen = false
+            invitesOpen = true
+        }, { nfc = false })
+        if (editing) EditProfileDialog(social,profile,banner, {
             editing = false
             social.clearError()
-        }) {
-            photoOwner = profile.uid
-            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }, { pick(false) }, { pick(true) })
+        accepted.firstOrNull { it.uid == viewed }?.let { friend ->
+            FriendDetail(social, friend, { viewed = null }) { viewed = null; onConversation(friend) }
         }
     }
 }
@@ -321,8 +280,10 @@ fun ProfileScreen(
 private fun EditProfileDialog(
     social: SocialState,
     profile: SocialProfile,
+    banner: Blob?,
     onDismiss: () -> Unit,
     onPickPhoto: () -> Unit,
+    onPickBanner: () -> Unit,
 ) {
     var name by rememberSaveable(profile.uid) { mutableStateOf(profile.displayName) }
     val normalized = name.filterNot(Char::isISOControl).trim()
@@ -331,6 +292,15 @@ private fun EditProfileDialog(
         onDismiss = { if (!social.loading) onDismiss() },
         title = tr("Edytuj profil", "Edit profile", "Profil bearbeiten", "Editar perfil"),
         body = {
+            ProfileCover(banner)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onPickBanner, enabled = !social.loading) {
+                    Text(word("Zmień baner","Change banner"))
+                }
+                if (banner != null) IconButton({ social.changeBanner(null) }, enabled = !social.loading) {
+                    Icon(Icons.Rounded.Close, word("Usuń baner","Remove banner"))
+                }
+            }
             SocialAvatar(profile.photo, 60.dp, profile.frame)
             TextButton(onClick = onPickPhoto, enabled = !social.loading) {
                 Text(tr("Zmień zdjęcie", "Change photo", "Foto ändern", "Cambiar foto"))
@@ -348,6 +318,7 @@ private fun EditProfileDialog(
                 enabled = !social.loading,
                 modifier = Modifier.fillMaxWidth(),
             )
+            DirectorySetting(social,profile)
             social.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         },
         actions = {
@@ -498,51 +469,6 @@ fun LeaderboardScreen(social: SocialState, onBack: () -> Unit, navigationClearan
 }
 
 @Composable
-private fun FriendCodeCard(profile: SocialProfile) {
-    val context = LocalContext.current
-    val title = tr("Twój kod zaproszenia", "Your invitation code", "Dein Einladungscode", "Tu código de invitación")
-    val copied = tr("Kod skopiowany", "Code copied", "Code kopiert", "Código copiado")
-    val shareTitle = tr("Udostępnij kod", "Share code", "Code teilen", "Compartir código")
-    val shareText = tr(
-        "Dodaj mnie do znajomych w LogDeGlobe. Mój kod to ${profile.friendCode}.",
-        "Add me as a friend on LogDeGlobe. My code is ${profile.friendCode}.",
-        "Füge mich in LogDeGlobe als Freund hinzu. Mein Code lautet ${profile.friendCode}.",
-        "Añádeme como amigo en LogDeGlobe. Mi código es ${profile.friendCode}.",
-    )
-    SocialCard {
-        Text(title, color = GetDaTripDesign.colors.mutedText, style = MaterialTheme.typography.labelLarge)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                profile.friendCode,
-                modifier = Modifier.weight(1f),
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = GetDaTripDesign.colors.accent,
-                style = MaterialTheme.typography.titleMedium,
-            )
-            IconButton(onClick = {
-                (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                    ?.setPrimaryClip(ClipData.newPlainText(title, profile.friendCode))
-                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-            }) {
-                Icon(Icons.Rounded.ContentCopy, tr("Skopiuj kod", "Copy code", "Code kopieren", "Copiar código"))
-            }
-            IconButton(onClick = {
-                val intent = Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, shareText)
-                context.startActivity(Intent.createChooser(intent, shareTitle))
-            }) {
-                Icon(Icons.Rounded.Share, shareTitle)
-            }
-        }
-    }
-}
-
-@Composable
 private fun ConversationScreen(
     social: SocialState,
     profile: SocialProfile,
@@ -550,6 +476,7 @@ private fun ConversationScreen(
     navigationClearance: Dp,
 ) {
     var draft by rememberSaveable(friend.friendshipId) { mutableStateOf("") }
+    var showPerson by remember(friend.uid) { mutableStateOf(false) }
     var showChatSettings by rememberSaveable(friend.friendshipId) { mutableStateOf(false) }
     var messageToEdit by remember(friend.friendshipId) { mutableStateOf<SocialMessage?>(null) }
     var messageToDelete by remember(friend.friendshipId) { mutableStateOf<SocialMessage?>(null) }
@@ -569,6 +496,9 @@ private fun ConversationScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) { SocialTitle(friend.displayName, social::closeChat) }
+            IconButton(onClick = { showPerson=true }) {
+                SocialAvatar(friend.photo,32.dp,friend.frame)
+            }
             IconButton(onClick = {
                 social.clearError()
                 showChatSettings = true
@@ -618,38 +548,18 @@ private fun ConversationScreen(
         social.error?.let { message ->
             Box(Modifier.padding(horizontal = 22.dp)) { SocialError(message, social::clearError) }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 22.dp, end = 16.dp, top = 8.dp, bottom = 14.dp + navigationClearance),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it.take(MAX_SOCIAL_MESSAGE_LENGTH) },
-                modifier = Modifier.weight(1f),
-                label = { Text(tr("Wiadomość", "Message", "Nachricht", "Mensaje")) },
-                maxLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-            key(profile.uid, friend.friendshipId) {
-                VoiceButton(!social.loading) { social.sendRecording(friend, profile, it) }
-            }
-            if (draft.isNotBlank()) FilledTonalIconButton(
-                onClick = {
-                    val submittedDraft = draft
-                    social.sendMessage(submittedDraft.trim()) {
-                        if (draft == submittedDraft) draft = ""
-                    }
+        key(profile.uid, friend.friendshipId) {
+            MessageComposer(draft, { draft = it }, !social.loading,
+                modifier = Modifier.padding(start=14.dp,end=14.dp,top=6.dp,bottom=12.dp+navigationClearance),
+                onText = {
+                    val sent = draft
+                    social.sendMessage(sent.trim()) { if (draft == sent) draft = "" }
                 },
-                enabled = draft.isNotBlank() && !social.loading,
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, tr("Wyślij wiadomość", "Send message", "Nachricht senden", "Enviar mensaje"))
-            }
+                onVoice = { social.sendRecording(friend, profile, it) })
         }
     }
 
+    if (showPerson) FriendDetail(social, friend, { showPerson = false })
     if (showChatSettings) {
         ChatSettingsDialog(social, friend, onDismiss = {
             social.clearError()
@@ -1023,7 +933,7 @@ private fun SocialCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SocialAvatar(photo: Blob?, size: Dp, frame: Frame = Frame.Plain) = FrameRing(frame) {
+internal fun SocialAvatar(photo: Blob?, size: Dp, frame: Frame = Frame.Plain) = FrameRing(frame) {
     val avatar = remember(photo) { decodeProfilePhoto(photo)?.asImageBitmap() }
     if (avatar == null) {
         Icon(Icons.Rounded.AccountCircle, contentDescription = null,

@@ -313,11 +313,6 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(8.dp)
                     )
                 }
-                AnimationSpeedSlider(
-                    speed = state.animationSpeed,
-                    onSpeedChange = state::setAnimationSpeed,
-                    shape = RoundedCornerShape(8.dp)
-                )
                 SettingsSwitch(
                     title = tr("Pokazuj flagi kraju", "Show country flags", "Länderflaggen anzeigen", "Mostrar banderas de países"),
                     icon = Icons.Rounded.Flag,
@@ -335,8 +330,14 @@ fun SettingsScreen(
                     title = iconTitle,
                     selection = state.appIcon.label(language),
                     onClick = { picker = AppearancePicker.Icon },
-                    shape = lastSettingsRow
+                    shape = RoundedCornerShape(8.dp)
                 ) { AppearanceIcon(state.appIcon) }
+                SettingsSwitch(
+                    title = word("Ikona sezonowa","Seasonal icon"),
+                    subtitle = state.appIcon.label(language),
+                    icon = Icons.Rounded.AutoAwesome, checked = state.seasonal,
+                    onCheckedChange = state::enableSeasonal, shape = lastSettingsRow
+                )
             }
         }
         item { SectionTitle(tr("Lokalizacja", "Location", "Standort", "Ubicación")) }
@@ -786,7 +787,7 @@ private fun SettingsSwitch(
 }
 
 @Composable
-private fun AnimationSpeedSlider(
+internal fun AnimationSpeedSlider(
     speed: Int,
     onSpeedChange: (Int) -> Unit,
     shape: RoundedCornerShape,

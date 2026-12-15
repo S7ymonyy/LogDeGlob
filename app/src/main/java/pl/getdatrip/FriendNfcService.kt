@@ -9,14 +9,14 @@ internal object FriendNfcCard {
     val selectCommand = byteArrayOf(0x00, 0xA4.toByte(), 0x04, 0x00, aid.size.toByte()) + aid
     private val success = byteArrayOf(0x90.toByte(), 0x00)
     private val missing = byteArrayOf(0x6A, 0x82.toByte())
-    private val codePattern = Regex("[A-HJ-NP-Z2-9]{10}")
+    private val sessionPattern = Regex("[a-f0-9]{32}")
 
-    private data class Offer(val code: String, val validUntil: Long)
+    private data class Offer(val session: String, val validUntil: Long)
 
     @Volatile private var offer: Offer? = null
 
-    fun show(code: String) {
-        if (codePattern.matches(code)) offer = Offer(code, SystemClock.elapsedRealtime() + 60_000)
+    fun show(session: String) {
+        if (sessionPattern.matches(session)) offer = Offer(session, SystemClock.elapsedRealtime() + 60_000)
     }
 
     fun hide() {
@@ -29,12 +29,12 @@ internal object FriendNfcCard {
         val isSelect = command.contentEquals(selectCommand) ||
             command.contentEquals(selectCommand + 0.toByte())
         if (!isSelect) return missing
-        return current.code.toByteArray(Charsets.US_ASCII) + success
+        return current.session.toByteArray(Charsets.US_ASCII) + success
     }
 
     fun read(response: ByteArray): String? {
-        if (response.size != 12 || !response.copyOfRange(10, 12).contentEquals(success)) return null
-        return response.copyOfRange(0, 10).toString(Charsets.US_ASCII).takeIf(codePattern::matches)
+        if (response.size != 34 || !response.copyOfRange(32, 34).contentEquals(success)) return null
+        return response.copyOfRange(0, 32).toString(Charsets.US_ASCII).takeIf(sessionPattern::matches)
     }
 }
 

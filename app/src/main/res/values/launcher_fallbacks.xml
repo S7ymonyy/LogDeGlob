@@ -1,0 +1,14 @@
+<resources>
+    <item type="mipmap" name="launcher_getdatrip">@drawable/ic_getdatrip</item>
+    <item type="mipmap" name="launcher_globe_autumn">@drawable/ic_globe_autumn</item>
+    <item type="mipmap" name="launcher_globe_comet">@drawable/ic_globe_comet</item>
+    <item type="mipmap" name="launcher_globe_compass">@drawable/ic_globe_compass</item>
+    <item type="mipmap" name="launcher_globe_default">@drawable/ic_globe_default</item>
+    <item type="mipmap" name="launcher_globe_forest">@drawable/ic_globe_forest</item>
+    <item type="mipmap" name="launcher_globe_night">@drawable/ic_globe_night</item>
+    <item type="mipmap" name="launcher_globe_ocean">@drawable/ic_globe_ocean</item>
+    <item type="mipmap" name="launcher_globe_spring">@drawable/ic_globe_spring</item>
+    <item type="mipmap" name="launcher_globe_summer">@drawable/ic_globe_summer</item>
+    <item type="mipmap" name="launcher_globe_sunset">@drawable/ic_globe_sunset</item>
+    <item type="mipmap" name="launcher_globe_winter">@drawable/ic_globe_winter</item>
+</resources>

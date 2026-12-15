@@ -25,6 +25,7 @@ internal class VoiceCapture(private val context: Context) {
     private var device: MediaRecorder? = null
     private var file: File? = null
     private var startAt = 0L
+    fun level(): Int = runCatching { device?.maxAmplitude ?: 0 }.getOrDefault(0)
     val elapsed get() = (SystemClock.elapsedRealtime() - startAt).coerceIn(0L, VOICE_LIMIT.toLong()).toInt()
 
     @Suppress("DEPRECATION")

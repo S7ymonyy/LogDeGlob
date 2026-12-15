@@ -3,119 +3,180 @@ package pl.getdatrip.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.nfc.tech.IsoDep
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import android.provider.Settings
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Nfc
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Source
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.delay
-import pl.getdatrip.FriendNfcCard
+import kotlinx.coroutines.*
+import kotlinx.coroutines.tasks.await
+import pl.getdatrip.*
 
-private enum class NfcMode { Choose, Send, Receive }
+private enum class NfcMode { Choose, Send, Receive, Confirm }
 
 @Composable
-internal fun FriendNfcDialog(ownCode: String, onCode: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun FriendNfcDialog(social: SocialState, me: SocialProfile, onSent: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val activity = remember(context) { context.nfcActivity() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val adapter = remember(context) { NfcAdapter.getDefaultAdapter(context) }
+    val activity = remember(context) { context.nfcActivity() }
+    val adapter = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull() }
     val canSend = context.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)
-    val onReceived by rememberUpdatedState(onCode)
+    val db = social.database ?: return
+    val offers = remember(db) { db.collection("nearby") }
     var mode by remember { mutableStateOf(NfcMode.Choose) }
-    val enabled = adapter?.isEnabled == true && activity != null
-    DisposableEffect(mode, lifecycle, adapter, activity, ownCode, enabled) {
-        val active = AtomicBoolean(false)
-        if (enabled && adapter != null && activity != null && mode != NfcMode.Choose) {
-            val reader = NfcAdapter.ReaderCallback { tag ->
-                val code = runCatching {
+    var enabled by remember { mutableStateOf(adapter?.isEnabled == true) }
+    var pending by remember { mutableStateOf<FriendTarget?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var seconds by remember { mutableIntStateOf(60) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val waiting = mode != NfcMode.Choose
+    val session = remember(waiting) { UUID.randomUUID().toString().replace("-", "") }
+    val activeSession by rememberUpdatedState(session)
+    val error = word("Nie udało się połączyć. Spróbuj ponownie.","Connection failed. Try again.")
+    fun reset(failure: Boolean) {
+        mode = NfcMode.Choose
+        failed = failure
+        busy = false
+        pending = null
+    }
+    DisposableEffect(lifecycle, adapter) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> enabled = adapter?.isEnabled == true
+                Lifecycle.Event.ON_PAUSE -> {
+                    FriendNfcCard.hide()
+                    reset(false)
+                }
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(session, waiting) {
+        if (waiting) {
+            for (n in 60 downTo 1) { seconds = n; delay(1_000) }
+            reset(true)
+        }
+    }
+    if (mode == NfcMode.Send) {
+        val ref = remember(session) { offers.document(session) }
+        DisposableEffect(ref) {
+            onDispose {
+                FriendNfcCard.hide()
+                // Revocation is best effort. Server time limits reads if the phone goes offline.
+                ref.delete()
+            }
+        }
+        LaunchedEffect(ref) {
+            busy = true
+            try {
+                ref.set(mapOf("uid" to me.uid, "displayName" to me.displayName,
+                    "createdAt" to FieldValue.serverTimestamp())).await()
+                ensureActive()
+                if (mode == NfcMode.Send && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    FriendNfcCard.show(session)
+                    busy = false
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { reset(true) }
+        }
+    }
+    if (mode == NfcMode.Receive && adapter != null && activity != null) {
+        DisposableEffect(session, activity, adapter) {
+            val active = AtomicBoolean(true)
+            val listener = NfcAdapter.ReaderCallback { tag ->
+                val found = runCatching {
                     IsoDep.get(tag)?.use { device ->
                         device.connect()
                         device.timeout = 3000
                         FriendNfcCard.read(device.transceive(FriendNfcCard.selectCommand))
                     }
                 }.getOrNull()
-                if (code != null && code != ownCode) activity.runOnUiThread {
-                    if (active.compareAndSet(true, false)) onReceived(code)
+                activity.runOnUiThread {
+                    if (!active.compareAndSet(true,false) || mode != NfcMode.Receive) return@runOnUiThread
+                    if (found == null) { reset(true); return@runOnUiThread }
+                    busy = true
+                    scope.launch {
+                        try {
+                            val snap = offers.document(found).get(Source.SERVER).await()
+                            val uid = checkNotNull(snap.getString("uid"))
+                            check(uid != me.uid)
+                            if (mode == NfcMode.Receive && activeSession == session) {
+                                pending = FriendTarget(uid, checkNotNull(snap.getString("displayName")), found)
+                                mode = NfcMode.Confirm
+                                busy = false
+                            }
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { if (mode == NfcMode.Receive && activeSession == session) reset(true) }
+                    }
                 }
             }
-            fun start() {
-                active.set(true)
-                if (mode == NfcMode.Send) FriendNfcCard.show(ownCode)
-                else runCatching { adapter.enableReaderMode(activity, reader,
-                    NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null) }
-            }
-            fun stop() {
-                active.set(false)
-                if (mode == NfcMode.Send) FriendNfcCard.hide()
-                else runCatching { adapter.disableReaderMode(activity) }
-            }
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> start()
-                    Lifecycle.Event.ON_PAUSE -> stop()
-                    else -> Unit
-                }
-            }
-            lifecycle.addObserver(observer)
+            runCatching { adapter.enableReaderMode(activity, listener,
+                NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null) }.onFailure { reset(true) }
             onDispose {
-                lifecycle.removeObserver(observer)
-                stop()
+                active.set(false)
+                runCatching { adapter.disableReaderMode(activity) }
             }
-        } else onDispose { }
-    }
-    LaunchedEffect(mode) {
-        if (mode != NfcMode.Choose) {
-            delay(60_000)
-            mode = NfcMode.Choose
         }
     }
     TripDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Dodaj znajomego przez NFC", "Add a friend via NFC", "Freund per NFC hinzufügen", "Añadir amigo por NFC")) },
+        title = { Text(tr("Dodaj przez NFC", "Add via NFC", "Per NFC hinzufügen", "Añadir por NFC")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(when {
-                    !enabled -> tr("Włącz NFC na telefonie, który je obsługuje.", "Turn on NFC on a supported phone.",
-                        "Aktiviere NFC auf einem unterstützten Gerät.", "Activa NFC en un teléfono compatible.")
-                    mode == NfcMode.Send -> tr("Na drugim telefonie wybierz Odbierz kod i zbliż urządzenia.",
-                        "Choose Receive code on the other phone, then hold the devices close together.",
-                        "Wähle am anderen Gerät Code empfangen und halte beide Geräte aneinander.",
-                        "Elige Recibir código en el otro teléfono y acerca los dispositivos.")
-                    mode == NfcMode.Receive -> tr("Zbliż telefon znajomego, który udostępnia kod.",
-                        "Bring the phone sharing its code close to this one.",
-                        "Halte das Gerät deines Freundes an dieses Gerät.", "Acerca el teléfono del amigo que comparte su código.")
-                    else -> tr("Na jednym telefonie udostępnij kod, a na drugim go odbierz.",
-                        "Share the code on one phone and receive it on the other.",
-                        "Teile den Code auf einem Gerät und empfange ihn auf dem anderen.",
-                        "Comparte el código en un teléfono y recíbelo en el otro.")
-                })
-                if (enabled && mode == NfcMode.Choose) {
-                    TextButton(onClick = { mode = NfcMode.Send }, enabled = canSend) {
-                        Text(tr("Udostępnij kod", "Share code", "Code teilen", "Compartir código"))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (adapter == null || activity == null) {
+                    Muted(word("Ten telefon nie obsługuje NFC. Wyszukaj osobę po nazwie.",
+                        "This phone has no NFC. Search by name instead."))
+                } else if (!enabled) {
+                    TextButton({ runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) } }) {
+                        Text(word("Włącz NFC","Turn on NFC"))
                     }
-                    TextButton(onClick = { mode = NfcMode.Receive }) {
-                        Text(tr("Odbierz kod", "Receive code", "Code empfangen", "Recibir código"))
+                } else if (mode == NfcMode.Choose) {
+                    Muted(word("Na jednym telefonie udostępnij profil, na drugim wybierz skanowanie.",
+                        "Share a profile on one phone and scan on the other."))
+                    if (canSend) FilledTonalButton({ failed = false; mode = NfcMode.Send }, Modifier.fillMaxWidth()) {
+                        Text(word("Udostępnij profil","Share profile"))
                     }
+                    Button({ failed = false; mode = NfcMode.Receive }, Modifier.fillMaxWidth()) {
+                        Text(word("Skanuj telefon","Scan phone"))
+                    }
+                } else {
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.Nfc,null)
+                        Text("NFC  ·  $seconds s")
+                    }
+                    if (mode == NfcMode.Confirm) Text(pending?.displayName.orEmpty(), style=MaterialTheme.typography.titleLarge)
+                    else Muted(word("Zbliż do siebie odblokowane telefony. Pozostań na tym ekranie.",
+                        "Hold both unlocked phones together. Stay on this screen."))
                 }
+                if (failed) Text(error, color=MaterialTheme.colorScheme.error)
+                social.error?.let { Text(it, color=MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Zamknij", "Close", "Schließen", "Cerrar")) } },
+        dismissButton = { TextButton(onClick=onDismiss) { Text(word("Zamknij","Close")) } },
+        confirmButton = { pending?.let { person ->
+            Button({ social.invite(person, onSent) }, enabled = !social.loading && !busy) {
+                Text(word("Zaproś","Invite"))
+            }
+        } },
     )
 }
 

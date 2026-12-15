@@ -28,8 +28,6 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import java.security.SecureRandom
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +43,7 @@ internal const val MAX_SOCIAL_MESSAGE_LENGTH = 1_200
 data class SocialProfile(
     val uid: String,
     val displayName: String,
-    val friendCode: String,
+    val listed: Boolean,
     val score: Int,
     val photo: Blob? = null,
     val frame: Frame = Frame.Plain,
@@ -60,7 +58,8 @@ data class SocialFriend(
     val frame: Frame = Frame.Plain,
 )
 
-data class SocialInvitation(val id: String, val senderName: String)
+data class SocialInvitation(val id: String, val senderName: String, val senderUid: String)
+data class FriendTarget(val uid: String, val displayName: String, val nearbyId: String? = null)
 
 data class SocialMessage(
     val id: String,
@@ -92,6 +91,8 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
     var friends by mutableStateOf(emptyList<SocialFriend>())
         private set
     var invitations by mutableStateOf(emptyList<SocialInvitation>())
+        private set
+    var outgoing by mutableStateOf(emptyList<FriendTarget>())
         private set
     var activeFriend by mutableStateOf<SocialFriend?>(null)
         private set
@@ -191,7 +192,64 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
     fun changeDisplayName(input: String, onSaved: () -> Unit) {
         val name = input.filterNot(Char::isISOControl).trim().take(MAX_PROFILE_NAME_LENGTH)
         if (name.isBlank()) return
-        updateProfile("displayName", onSaved) { name }
+        changeListing(name, null, onSaved)
+    }
+
+    fun setListed(enabled: Boolean) = changeListing(null, enabled) {}
+
+    private fun changeListing(name: String?, listed: Boolean?, onSaved: () -> Unit) {
+        val cloud = database ?: return
+        val uid = profile?.uid ?: return
+        if (loading) return
+        val doc = cloud.collection(PROFILES).document(uid)
+        val entry = cloud.collection("directory").document(uid)
+        runAction(::profileFailure) {
+            cloud.runTransaction { tx ->
+                val old = checkNotNull(tx.get(doc).toProfile())
+                val target = name ?: old.displayName
+                val visible = listed ?: old.listed
+                tx.update(doc, mapOf("displayName" to target, "listed" to visible))
+                if (visible) tx.set(entry, mapOf("displayName" to target, "key" to directoryKey(target)))
+                else if (old.listed) tx.delete(entry)
+            }.await()
+            if (accountUid == uid) onSaved()
+        }
+    }
+
+    private fun profileFailure() = text(
+        "Nie udało się zapisać profilu.", "Could not save the profile.",
+        "Das Profil konnte nicht gespeichert werden.", "No se pudo guardar el perfil.",
+    )
+
+    fun changeBanner(uri: Uri?) {
+        val cloud = database ?: return
+        val uid = profile?.uid ?: return
+        if (loading) return
+        val doc = cloud.collection("banners").document(uid)
+        runAction(::profileFailure) {
+            if (uri == null) doc.delete().await()
+            else {
+                val image = withContext(Dispatchers.IO) {
+                    try { loadProfilePhoto(appContext.contentResolver, uri, banner = true) }
+                    catch (_: OutOfMemoryError) { null }
+                }
+                checkNotNull(image)
+                if (accountUid == uid) doc.set(mapOf("image" to image)).await()
+            }
+        }
+    }
+
+    internal suspend fun findPeople(prefix: String): List<FriendTarget> {
+        val uid = profile?.uid ?: return emptyList()
+        val key = directoryKey(prefix.trim())
+        if (key.length < 2) return emptyList()
+        val matches = checkNotNull(database).collection("directory").orderBy("key")
+            .startAt(key).endAt(key + "\uf8ff").limit(15).get(Source.SERVER).await()
+        if (accountUid != uid) return emptyList()
+        return matches.documents.mapNotNull { item ->
+            val name = item.getString("displayName") ?: return@mapNotNull null
+            if (item.id == uid || !directoryKey(name).startsWith(key)) null else FriendTarget(item.id, name)
+        }
     }
 
     fun changeProfilePhoto(uri: Uri?) {
@@ -223,37 +281,17 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         }
     }
 
-    fun invite(code: String, onSent: () -> Unit = {}) {
+    internal fun invite(target: FriendTarget, onSent: () -> Unit) {
         val sender = profile ?: return
         val cloud = database ?: return
-        val normalized = code.filterNot { it == '-' || it.isWhitespace() }.uppercase(Locale.ROOT)
-        if (!CODE_PATTERN.matches(normalized)) {
-            error = text(
-                "Wpisz 10-znakowy kod znajomego.",
-                "Enter a 10-character friend code.",
-                "Gib einen Freundescode mit 10 Zeichen ein.",
-                "Escribe un código de amigo de 10 caracteres.",
-            )
-            return
-        }
+        if (loading || sender.uid == target.uid) return
         runAction({ text(
             "Nie udało się wysłać zaproszenia.",
             "Could not send the invitation.",
             "Die Einladung konnte nicht gesendet werden.",
             "No se pudo enviar la invitación.",
         ) }) {
-            val recipient = cloud.collection(CODES).document(normalized).get(Source.SERVER).await().getString("uid")
-                ?: throw SocialFailure(text(
-                    "Nie znaleziono tego kodu.",
-                    "That code was not found.",
-                    "Dieser Code wurde nicht gefunden.",
-                    "No se encontró ese código.",
-                ))
-            if (recipient == sender.uid) {
-                throw SocialFailure(text("To Twój własny kod.", "That is your own code.", "Das ist dein eigener Code.", "Ese es tu propio código."))
-            }
-            if (accountUid != sender.uid) return@runAction
-
+            val recipient = target.uid
             val members = listOf(sender.uid, recipient).sorted()
             val id = members.joinToString("_")
             when (relationships[id]?.status) {
@@ -275,7 +313,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
                 "members" to members,
                 "senderUid" to sender.uid,
                 "recipientUid" to recipient,
-                "recipientCode" to normalized,
+                "recipientName" to target.displayName,
                 "status" to PENDING,
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
@@ -283,7 +321,13 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
             cloud.runTransaction { transaction ->
                 val currentName = transaction.get(senderDocument).getString("displayName")
                     ?: throw IllegalStateException("Missing social profile")
-                transaction.set(invitation, fields + ("senderName" to currentName))
+                val data = fields + ("senderName" to currentName)
+                val offer = target.nearbyId
+                if (offer == null) transaction.set(invitation, data)
+                else {
+                    transaction.set(invitation, data + ("nearbyId" to offer))
+                    transaction.delete(cloud.collection("nearby").document(offer))
+                }
             }.await()
             if (accountUid == sender.uid) onSent()
         }
@@ -580,6 +624,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
             profile = null
             friends = emptyList()
             invitations = emptyList()
+            outgoing = emptyList()
         }
         if (user == null || profile != null || connecting?.isActive == true) return
         connecting = runAction({ text(
@@ -602,24 +647,12 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         val document = cloud.collection(PROFILES).document(uid)
         val displayName = user.displayName?.trim()?.take(MAX_PROFILE_NAME_LENGTH)?.takeIf(String::isNotEmpty)
             ?: text("Podróżnik", "Traveler", "Reisender", "Viajero")
-        repeat(5) {
-            val code = buildString(CODE_LENGTH) {
-                repeat(CODE_LENGTH) { append(CODE_CHARACTERS[RANDOM.nextInt(CODE_CHARACTERS.length)]) }
-            }
-            val claim = cloud.collection(CODES).document(code)
-            val loaded = cloud.runTransaction { transaction ->
-                val current = transaction.get(document)
-                if (current.exists()) return@runTransaction current.toProfile()
-                    ?: throw IllegalStateException("Invalid social profile")
-                if (transaction.get(claim).exists()) return@runTransaction null
-                // Older clients still require the legacy score on new profiles.
-                transaction.set(document, mapOf("displayName" to displayName, "friendCode" to code, "score" to 0))
-                transaction.set(claim, mapOf("uid" to uid))
-                SocialProfile(uid, displayName, code, score = 0)
-            }.await()
-            if (loaded != null) return loaded
-        }
-        throw IllegalStateException("Could not generate a friend code")
+        return cloud.runTransaction { tx ->
+            val existing = tx.get(document)
+            if (existing.exists()) return@runTransaction checkNotNull(existing.toProfile())
+            tx.set(document, mapOf("displayName" to displayName, "score" to 0))
+            SocialProfile(uid, displayName, listed = false, score = 0)
+        }.await()
     }
 
     private fun watchProfile(cloud: FirebaseFirestore, uid: String) {
@@ -657,7 +690,9 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
                 val current = snapshot?.documents.orEmpty().mapNotNull { it.toFriendship() }
                 relationships = current.associateBy { it.id }
                 invitations = current.filter { it.status == PENDING && it.recipientUid == uid }
-                    .map { SocialInvitation(it.id, it.senderName) }
+                    .map { SocialInvitation(it.id, it.senderName, it.senderUid) }
+                outgoing = current.filter { it.status == PENDING && it.senderUid == uid }
+                    .map { FriendTarget(it.recipientUid, it.recipientName) }
 
                 val accepted = current.filter { it.status == ACCEPTED }.associateBy { it.id }
                 for (id in friendRegistrations.keys - accepted.keys) {
@@ -754,8 +789,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
 
     private fun DocumentSnapshot.toProfile(): SocialProfile? {
         val name = getString("displayName") ?: return null
-        val code = getString("friendCode") ?: return null
-        return SocialProfile(id, name, code, leaderboardScore(), getBlob("photo"), toFrame())
+        return SocialProfile(id, name, getBoolean("listed") == true, leaderboardScore(), getBlob("photo"), toFrame())
     }
 
     private fun DocumentSnapshot.leaderboardScore(): Int =
@@ -770,6 +804,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
             id = id,
             senderUid = sender,
             recipientUid = recipient,
+            recipientName = getString("recipientName").orEmpty(),
             senderName = name,
             status = status,
             senderBlocksDeletion = getBoolean(SENDER_BLOCK) == true,
@@ -801,6 +836,7 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         val id: String,
         val senderUid: String,
         val recipientUid: String,
+        val recipientName: String,
         val senderName: String,
         val status: String,
         val senderBlocksDeletion: Boolean,
@@ -811,7 +847,6 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
     private companion object {
         const val PROFILES = "profiles"
         const val LEADERBOARD_SCORE_FIELD = "scoreV12"
-        const val CODES = "codes"
         const val FRIENDSHIPS = "friendships"
         const val MESSAGES = "messages"
         const val SENDER_BLOCK = "senderBlocksDeletion"
@@ -820,12 +855,8 @@ class SocialState(context: Context, scope: CoroutineScope, private val language:
         const val PENDING = "pending"
         const val ACCEPTED = "accepted"
         const val DECLINED = "declined"
-        const val CODE_LENGTH = 10
-        const val CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         const val MESSAGE_LIMIT = 100L
         const val FRIEND_LIMIT = 100L
         const val MAX_SCORE = 1_000_000_000
-        val RANDOM = SecureRandom()
-        val CODE_PATTERN = Regex("[$CODE_CHARACTERS]{$CODE_LENGTH}")
     }
 }

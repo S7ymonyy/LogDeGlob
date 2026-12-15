@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/launcher_globe_forest_bg"/>
+    <foreground android:drawable="@drawable/launcher_globe_forest_art"/>
+    <monochrome android:drawable="@drawable/launcher_globe_forest_mono"/>
+</adaptive-icon>

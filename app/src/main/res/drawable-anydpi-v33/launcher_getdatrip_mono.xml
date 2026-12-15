@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.84" android:scaleY="0.84">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+            android:pathData="M54,20 C38.5,20 27,31.4 27,46 C27,52.3 29.8,58.4 33.6,64.2 C39.5,73.4 48,81.4 52,85 C53.25,86.15 54.75,86.15 56,85 C62.2,79.4 78.8,63.2 80.8,48.6 Q81,47.3 81,46 C81,31.4 69.5,20 54,20 Z M54,29.5 C57.6,42.8 57.2,42.4 70.5,46 C57.2,49.6 57.6,49.2 54,62.5 C50.4,49.2 50.8,49.6 37.5,46 C50.8,42.4 50.4,42.8 54,29.5 Z" />
+    </group>
+</vector>

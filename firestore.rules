@@ -1,5 +1,18 @@
 rules_version = '2';
 
+// v4.1. Google sign-in is required. All collections default to no access.
+// profiles/{uid}: owner-managed name, optional listed bool, existing photo,
+// scores and frame. Pre-4.1 friendCode is immutable legacy data. The old
+// codes collection has no permissions. New profiles do not create codes.
+// directory/{uid}: opt-in only, displayName (same as profile) and key
+// (normalized displayName). Only signed-in members can search, max 15 rows.
+// banners/{uid}: owner-managed JPEG bytes in image (1..98304). No lists,
+// only owner and accepted friends can read. No arbitrary URLs.
+// nearby/{id}: unguessable 32-hex NFC session, uid, verified displayName,
+// server createdAt. No lists, updates or reads after 60s. Owner can revoke.
+// friendships/{pair}: new requests use recipientName and optional nearbyId.
+// A private recipient must have an active NFC session. Older pending and
+// accepted pairs remain readable and keep their original immutable metadata.
 // v4 optional voice messages in friendships/{id}/messages or travelTeams/{id}/chat.
 // Voice messages have immutable voiceMs (500..30000) and a short text fallback.
 // The only child audio/clip contains immutable bytes "aac" (1..163840 bytes).
@@ -8,9 +21,9 @@ rules_version = '2';
 // tokens per member, server updatedAt. Pair participants only. Tokens are
 // pseudonymous, not encryption. A friend can guess a place and test the hash.
 // Android client models (default deny, Google sign-in).
-// profiles/{uid}: public-to-friends displayName (1..80), friendCode (fixed, 10 chars),
+// profiles/{uid}: public-to-friends displayName (1..80),
 // scores (bounded ints), optional photo (1..24576 bytes) and frame (known style).
-// codes/{friendCode}: immutable uid. friendLocations/{uid}: opted-in, coarse, expiring point.
+// friendLocations/{uid}: opted-in, coarse, expiring point.
 // friendships/{pair}: members (two UIDs), immutable invitation participants while accepted.
 // messages/{id}: senderUid, text <=1200, timestamps and one optional emoji per participant.
 // travelTeams/{id}: fixed title (1..48), owner UID, goal, createdAt, members (1..6),
@@ -38,10 +51,6 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    function validCode(code) {
-      return code is string && code.matches('^[A-HJ-NP-Z2-9]{10}$');
-    }
-
     function validUid(uid) {
       return uid is string && uid.matches('^[A-Za-z0-9]{1,128}$');
     }
@@ -50,8 +59,12 @@ service cloud.firestore {
       return /databases/$(database)/documents/profiles/$(uid);
     }
 
-    function codePath(code) {
-      return /databases/$(database)/documents/codes/$(code);
+    function directoryPath(uid) {
+      return /databases/$(database)/documents/directory/$(uid);
+    }
+
+    function nearbyPath(id) {
+      return /databases/$(database)/documents/nearby/$(id);
     }
 
     function friendshipPath(id) {
@@ -71,16 +84,17 @@ service cloud.firestore {
       return score is int && score >= 0 && score <= 1000000000;
     }
 
-    // profiles/{uid}: display name, immutable invite code, legacy score, optional scoreV11,
+    // profiles/{uid}: display name, optional directory listing, legacy score, optional scoreV11,
     // optional scoreV12 and photo. Missing generation scores are zero. Each score only
     // increases within its own leaderboard generation.
     // Only the account owner and accepted friends can read the profile.
     function validProfile(data) {
-      return data.keys().hasAll(['displayName', 'friendCode', 'score'])
-        && data.keys().hasOnly(['displayName', 'friendCode', 'score', 'scoreV11', 'scoreV12', 'photo', 'frame'])
+      return data.keys().hasAll(['displayName', 'score'])
+        && data.keys().hasOnly(['displayName', 'friendCode', 'listed', 'score', 'scoreV11', 'scoreV12', 'photo', 'frame'])
         && data.displayName is string
         && data.displayName.size() > 0 && data.displayName.size() <= 80
-        && validCode(data.friendCode)
+        && data.get('listed', false) is bool
+        && (!('friendCode' in data) || (data.friendCode is string && data.friendCode.matches('^[A-HJ-NP-Z2-9]{10}$')))
         && validScore(data.score)
         && (!('scoreV11' in data) || validScore(data.scoreV11))
         && (!('scoreV12' in data) || validScore(data.scoreV12))
@@ -88,21 +102,81 @@ service cloud.firestore {
         && (!('photo' in data) || (data.photo is bytes && data.photo.size() > 0 && data.photo.size() <= 24576));
     }
 
+    // Firestore lower() converts ASCII. Keep this in sync with directoryKey.
+    function searchKey(name) {
+      return name.lower()
+        .replace('[ąáàâäãåĄÁÀÂÄÃÅ]','a')
+        .replace('[ćçčĆÇČ]','c')
+        .replace('[ęéèêëĘÉÈÊË]','e')
+        .replace('[íìîïÍÌÎÏ]','i')
+        .replace('[łŁ]','l')
+        .replace('[ńñŃÑ]','n')
+        .replace('[óòôöõøÓÒÔÖÕØ]','o')
+        .replace('[śšŚŠ]','s')
+        .replace('[úùûüÚÙÛÜ]','u')
+        .replace('[ýÿÝŸ]','y')
+        .replace('[źżžŹŻŽ]','z');
+    }
+
+    function validDirectory(uid, data) {
+      let profile = getAfter(profilePath(uid)).data;
+      return data.keys().hasOnly(['displayName','key'])
+        && data.keys().hasAll(['displayName','key'])
+        && profile.get('listed', false) && data.displayName == profile.displayName
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 80
+        && data.key is string && data.key.size() <= 160 && data.key == searchKey(data.displayName);
+    }
+
+    function listingMatches(uid, data) {
+      let entry = directoryPath(uid);
+      return data.get('listed', false)
+        ? existsAfter(entry) && getAfter(entry).data.displayName == data.displayName
+        : !existsAfter(entry);
+    }
+
+    function validBanner(data) {
+      return data.keys().hasOnly(['image']) && data.keys().hasAll(['image'])
+        && data.image is bytes && data.image.size() > 0 && data.image.size() <= 98304;
+    }
+
+    function validOffer(id, d) {
+      return id.matches('^[0-9a-f]{32}$') && d.keys().hasOnly(['uid','displayName','createdAt'])
+        && d.keys().hasAll(['uid','displayName','createdAt']) && isSelf(d.uid)
+        && validUid(d.uid) && validDisplayName(d.uid,d.displayName) && d.createdAt == request.time;
+    }
+
+    function activeOffer(d) {
+      return d.createdAt > request.time - duration.value(60, 's')
+        && d.createdAt <= request.time && validDisplayName(d.uid,d.displayName);
+    }
+
+    function validNfcTarget(d) {
+      let ref = nearbyPath(d.nearbyId);
+      return d.nearbyId is string && d.nearbyId.matches('^[0-9a-f]{32}$')
+        && exists(ref) && get(ref).data.uid == d.recipientUid
+        && activeOffer(get(ref).data) && !existsAfter(ref);
+    }
+
     function validInvitation(data, id) {
-      return data.keys().hasOnly([
-          'members', 'senderUid', 'recipientUid', 'senderName', 'recipientCode', 'status', 'updatedAt'
-        ])
-        && isSelf(data.senderUid)
-        && validUid(data.senderUid) && validUid(data.recipientUid)
+      let required = ['members','senderUid','recipientUid','senderName','recipientName','status','updatedAt'];
+      return data.keys().hasAll(required) && data.keys().hasOnly(required.concat(['nearbyId']))
+        && isSelf(data.senderUid) && validUid(data.senderUid) && validUid(data.recipientUid)
         && data.senderUid != data.recipientUid
         && id == pairId(data.senderUid, data.recipientUid)
         && data.members is list && data.members.size() == 2
         && data.members.hasAll([data.senderUid, data.recipientUid])
-        && validCode(data.recipientCode)
-        && get(codePath(data.recipientCode)).data.uid == data.recipientUid
-        && data.senderName == get(profilePath(data.senderUid)).data.displayName
-        && data.status == 'pending'
-        && data.updatedAt == request.time;
+        && validDisplayName(data.senderUid, data.senderName)
+        && validDisplayName(data.recipientUid, data.recipientName)
+        && ('nearbyId' in data ? validNfcTarget(data) : exists(directoryPath(data.recipientUid)))
+        && data.status == 'pending' && data.updatedAt == request.time;
+    }
+
+    function usedOffer(id, owner) {
+      let pair = friendshipPath(pairId(request.auth.uid,owner));
+      let invite = getAfter(pair).data;
+      return invite.status == 'pending' && invite.updatedAt == request.time
+        && invite.senderUid == request.auth.uid && invite.recipientUid == owner
+        && invite.nearbyId == id;
     }
 
     function isAcceptedParticipant(id) {
@@ -121,7 +195,7 @@ service cloud.firestore {
         && request.auth.uid in resource.data.members
         && resource.data.status == 'accepted'
         && data.keys().hasAll([
-          'members', 'senderUid', 'recipientUid', 'senderName', 'recipientCode', 'status', 'updatedAt'
+          'members', 'senderUid', 'recipientUid', 'senderName', 'status', 'updatedAt'
         ])
         && changed.hasOnly(['senderBlocksDeletion', 'recipientBlocksDeletion', 'pinnedMessageId', 'updatedAt'])
         && data.updatedAt == request.time
@@ -205,10 +279,13 @@ service cloud.firestore {
     match /profiles/{uid} {
       allow get: if signedIn() && (isSelf(uid) || areFriends(request.auth.uid, uid));
       allow create: if isSelf(uid) && validUid(uid) && validProfile(request.resource.data)
-        && getAfter(codePath(request.resource.data.friendCode)).data.uid == uid;
+        && !('friendCode' in request.resource.data)
+        && request.resource.data.score == 0 && request.resource.data.get('scoreV11',0) == 0
+        && request.resource.data.get('scoreV12',0) == 0 && listingMatches(uid,request.resource.data);
       allow update: if isSelf(uid)
         && validProfile(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'scoreV11', 'scoreV12', 'displayName', 'photo', 'frame'])
+        && listingMatches(uid,request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['listed','score', 'scoreV11', 'scoreV12', 'displayName', 'photo', 'frame'])
         && request.resource.data.score >= resource.data.score
         && (!('scoreV11' in resource.data) || (
           'scoreV11' in request.resource.data && request.resource.data.scoreV11 >= resource.data.scoreV11
@@ -218,12 +295,23 @@ service cloud.firestore {
         ));
     }
 
-    match /codes/{code} {
-      allow get: if signedIn() && validCode(code);
-      allow create: if signedIn() && validCode(code)
-        && request.resource.data.keys().hasOnly(['uid'])
-        && isSelf(request.resource.data.uid)
-        && getAfter(profilePath(request.auth.uid)).data.friendCode == code;
+    match /directory/{uid} {
+      allow list: if signedIn() && exists(profilePath(request.auth.uid))
+        && request.query.limit != null && request.query.limit > 0 && request.query.limit <= 15;
+      allow create, update: if isSelf(uid) && validUid(uid) && validDirectory(uid, request.resource.data);
+      allow delete: if isSelf(uid) && !getAfter(profilePath(uid)).data.get('listed',false);
+    }
+
+    match /banners/{uid} {
+      allow get: if signedIn() && validUid(uid) && (isSelf(uid) || areFriends(request.auth.uid,uid));
+      allow create, update: if isSelf(uid) && exists(profilePath(uid)) && validBanner(request.resource.data);
+      allow delete: if isSelf(uid);
+    }
+
+    match /nearby/{id} {
+      allow get: if signedIn() && exists(profilePath(request.auth.uid)) && activeOffer(resource.data);
+      allow create: if signedIn() && validOffer(id, request.resource.data);
+      allow delete: if signedIn() && (isSelf(resource.data.uid) || usedOffer(id,resource.data.uid));
     }
 
     // friendLocations/{uid}: one current point per user. Integer coordinates are in thousandths

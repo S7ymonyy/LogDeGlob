@@ -4,6 +4,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import pl.getdatrip.ui.theme.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -30,6 +40,7 @@ import pl.getdatrip.data.Place
 // One active transport per process. A change of screen or loss of foreground
 // immediately releases the player. There is no background microphone service.
 private object AudioFocus {
+    var capturing by mutableStateOf(false)
     var stop: (() -> Unit)? = null
     fun claim(release: () -> Unit) {
         stop?.invoke()
@@ -124,7 +135,7 @@ internal fun AudioPlayer(duration: Int, load: suspend () -> ByteArray) {
     }
     Column {
         Row(Modifier.widthIn(max = 222.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = ::toggle, enabled = !busy) {
+            FilledTonalIconButton(onClick = ::toggle, enabled = !busy && !AudioFocus.capturing) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 else Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     if (playing) word("Pauza","Pause") else word("Odtwórz","Play"))
@@ -266,5 +277,165 @@ internal fun VoicePostcards(state: AppState, place: Place) = key(place.id) {
                     revision++
                 }
             }) { Text(word("Usuń","Delete")) } })
+    }
+}
+
+// Both conversations and travel groups use this composer. Its owner is keyed by
+// the account and chat so a recording can never follow the user to another chat.
+@Composable
+internal fun MessageComposer(
+    draft: String,
+    edit: (String) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onText: () -> Unit,
+    onVoice: suspend (VoiceClip) -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val capture = remember { VoiceCapture(context) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    var recording by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var requesting by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<VoiceClip?>(null) }
+    var elapsed by remember { mutableIntStateOf(0) }
+    var error by remember { mutableIntStateOf(0) }
+    val samples = remember { FloatArray(34) }
+    val permission = Manifest.permission.RECORD_AUDIO
+    val active = recording || preview != null
+    val red = MaterialTheme.colorScheme.error
+    val tint = GetDaTripDesign.colors.accent
+    fun abort() {
+        if (recording) {
+            recording = false
+            AudioFocus.capturing = false
+            capture.abort()
+        }
+        preview = null
+        elapsed = 0
+        error = 0
+    }
+    fun begin() {
+        if (active || sending || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        AudioFocus.stop?.invoke()
+        AudioFocus.stop = null
+        focus.clearFocus()
+        error = 0
+        try {
+            capture.start()
+            samples.fill(0f)
+            elapsed = 0
+            recording = true
+            AudioFocus.capturing = true
+        } catch (_: Exception) { error = 2 }
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (requesting) {
+            requesting = false
+            if (allowed) begin() else error = 1
+        }
+    }
+    fun finish(): VoiceClip? {
+        if (!recording) return preview
+        recording = false
+        AudioFocus.capturing = false
+        return try { capture.finish().also { preview = it } }
+        catch (_: Exception) { error = 2; null }
+    }
+    fun send() {
+        if (sending || !enabled) return
+        val clip = finish() ?: return
+        sending = true
+        AudioFocus.stop?.invoke()
+        AudioFocus.stop = null
+        error = 0
+        scope.launch {
+            try { onVoice(clip); preview = null }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = 3 }
+            finally { sending = false }
+        }
+    }
+    BackHandler(enabled = active) { if (!sending) abort() }
+    OnAudioExit {
+        requesting = false
+        if (recording) { abort(); error = 2 }
+    }
+    LaunchedEffect(recording) {
+        while (recording) {
+            samples.copyInto(samples, 0, 1)
+            samples[samples.lastIndex] = kotlin.math.sqrt(capture.level().coerceIn(0,32767) / 32767f)
+            elapsed = capture.elapsed
+            if (elapsed >= VOICE_LIMIT) finish() else delay(80)
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        val audio = preview
+        if (!active) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value=draft, onValueChange={ edit(it.take(MAX_SOCIAL_MESSAGE_LENGTH)) },
+                    modifier=Modifier.weight(1f), maxLines=4,
+                    shape=RoundedCornerShape(28.dp),
+                    placeholder={ Text(word("Wiadomość","Message")) },
+                    keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),
+                    trailingIcon={
+                        FilledTonalIconButton({
+                            if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) begin()
+                            else {
+                                requesting = true
+                                ask.launch(permission)
+                            }
+                        }, enabled=enabled && !requesting) {
+                            Icon(Icons.Rounded.Mic, word("Wiadomość głosowa","Voice message"))
+                        }
+                    })
+                if (draft.isNotBlank()) FilledIconButton(onText, enabled=enabled) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, word("Wyślij","Send"))
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().tripSurface(RoundedCornerShape(30.dp), elevated=true)
+                .heightIn(min=56.dp).padding(horizontal=4.dp), verticalAlignment=Alignment.CenterVertically) {
+                IconButton({ abort() }, enabled=!sending) {
+                    Icon(Icons.Rounded.DeleteOutline, word("Anuluj","Cancel"), tint=red)
+                }
+                if (audio == null) {
+                    Text(voiceTime(elapsed), color=red, style=MaterialTheme.typography.labelLarge)
+                    val progress = elapsed
+                    Canvas(Modifier.weight(1f).height(32.dp).padding(horizontal=6.dp)) {
+                        val dx = 4.dp.toPx()
+                        val count = minOf(samples.size, (size.width/dx).toInt())
+                        for (i in 0 until count) {
+                            val x = size.width - (count-i-.5f)*dx
+                            val depth = 1.dp.toPx() + samples[samples.size-count+i]*(size.height*.45f)
+                            drawLine(tint,Offset(x,center.y-depth),Offset(x,center.y+depth),2.dp.toPx(),StrokeCap.Round)
+                        }
+                        drawLine(tint.copy(.55f),Offset(0f,size.height),Offset(size.width * progress / VOICE_LIMIT,size.height),1.dp.toPx())
+                    }
+                    IconButton({ finish() },enabled = elapsed>=600) {
+                        Icon(Icons.Rounded.StopCircle,word("Zatrzymaj","Stop"),tint=red)
+                    }
+                } else if (sending) {
+                    LinearProgressIndicator(Modifier.weight(1f))
+                } else {
+                    Box(Modifier.weight(1f)) { AudioPlayer(audio.ms) { audio.data } }
+                }
+                FilledIconButton(::send, enabled=enabled && !sending && (audio != null || elapsed >= 600)) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, word("Wyślij","Send"))
+                }
+            }
+        }
+        if (error != 0) Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            Text(when(error) {
+                1 -> word("Zezwól na dostęp do mikrofonu w ustawieniach telefonu.","Allow microphone access in phone settings.")
+                2 -> word("Nagranie przerwane. Spróbuj ponownie.","Recording interrupted. Try again.")
+                else -> word("Nie wysłano nagrania. Spróbuj ponownie.","Audio not sent. Try again.")
+            }, color=red, modifier=Modifier.weight(1f), style=MaterialTheme.typography.bodySmall)
+            IconButton({error=0}) { Icon(Icons.Rounded.Close, word("Zamknij","Close")) }
+        }
     }
 }

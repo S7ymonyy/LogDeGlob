@@ -1,0 +1,20 @@
+<resources>
+    <color name="launcher_getdatrip_bg">#C7B9FF</color>
+    <color name="launcher_globe_autumn_bg">#481F28</color>
+    <color name="launcher_globe_comet_bg">#211644</color>
+    <color name="launcher_globe_compass_bg">#0B373D</color>
+    <color name="launcher_globe_default_bg">#152B38</color>
+    <color name="launcher_globe_forest_bg">#173C31</color>
+    <color name="launcher_globe_night_bg">#191933</color>
+    <color name="launcher_globe_ocean_bg">#092E53</color>
+    <color name="launcher_globe_spring_bg">#352241</color>
+    <color name="launcher_globe_summer_bg">#123D5B</color>
+    <color name="launcher_globe_sunset_bg">#50243D</color>
+    <color name="launcher_globe_winter_bg">#112341</color>
+    <color name="launcher_og_layer_0">#AB96F4</color>
+    <color name="launcher_og_layer_1">#EAE2FF</color>
+    <color name="launcher_og_layer_2">#9F86EB</color>
+    <color name="launcher_og_layer_3">#252044</color>
+    <color name="launcher_og_layer_4">#423678</color>
+    <color name="launcher_og_layer_5">#F8F3FF</color>
+</resources>

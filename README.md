@@ -10,13 +10,24 @@ Android 6.0+ · Kotlin · Jetpack Compose · Material 3
 
 - **Miejsca i mapa.** Wyszukaj miejscowość przyciskiem **+** albo włącz automatyczne dodawanie na podstawie lokalizacji telefonu. Przełączaj się między mapą drogową a satelitarną i sprawdzaj odległość w linii prostej.
 - **Zdjęcia.** Każda zapisana miejscowość ma własną galerię. Galeria miejsca jest przechowywana na telefonie. Samodzielnie wybierasz zdjęcia udostępniane grupie.
-- **Znajomi.** Po zalogowaniu przez Google możesz zapraszać znajomych kodem lub przez NFC, wymieniać wiadomości i porównywać wyniki w rankingu.
+- **Znajomi.** Po zalogowaniu przez Google możesz zapraszać znajomych po nazwie lub przez NFC, wymieniać wiadomości i porównywać wyniki w rankingu.
 - **Punkty.** Za każde 3 różne miejscowości potwierdzone lokalizacją telefonu dostajesz 1 punkt. Ręczne dodanie miejsca przyciskiem **+** nie daje punktów.
 - **Wygląd.** Przy starcie Twoją ikonę odsłaniają Paski lub Orbita. W sekcji **Ustawienia → Wygląd** znajdziesz motyw AMOLED, efekt Liquid Glass i suwak szybkości animacji. Aplikacja obsługuje 12 języków.
 
+### Poprawki w 4.1
+
+- **Profil.** U góry znajdziesz baner i dane konta. Niżej są paszport, sklep, topka znajomych oraz rozwijane listy **Znajomi** i **Zaproszenia**. Dotknij nazwiska, żeby otworzyć profil, albo strzałki, żeby napisać wiadomość.
+- **Banery.** W profilu dotknij ołówka i wybierz **Zmień baner**. Zdjęcie zapisze się od razu jako przycięty JPEG 840 × 280, do 96 KiB, bez oryginalnych metadanych. Baner widzisz Ty i zaakceptowani znajomi. Możesz go usunąć w tym samym oknie.
+- **Szukaj po nazwie.** Rozwiń **Znajomi**. Wpisywanie filtruje lokalną listę. Po co najmniej dwóch znakach dotknij **Szukaj w LogDeGlobe**, żeby znaleźć inne osoby po początku nazwy. Wyszukiwanie uwzględnia polskie litery także bez ogonków i zwraca do 15 wyników. Opcja **Znajdź mnie po nazwie** jest domyślnie wyłączona. Po włączeniu nazwa, jej forma do wyszukiwania i identyfikator konta trafiają do katalogu dostępnego dla zalogowanych użytkowników. Wyłączenie usuwa wpis.
+- **Zaproszenia przez NFC.** Na obu telefonach otwórz **Profil → Zaproszenia → Dodaj przez NFC**. Na jednym wybierz **Udostępnij profil**, na drugim **Skanuj telefon**. Zbliż odblokowane telefony. Po sprawdzeniu nazwy dotknij **Zaproś**. Druga osoba może przyjąć lub odrzucić zaproszenie. Sesja wymaga internetu, NFC i emulacji karty HCE po stronie udostępniającej. Dostęp do sesji wygasa po 60 sekundach. Jeśli telefon nie obsługuje NFC, użyj wyszukiwania po nazwie.
+- **Głosówki.** W czacie prywatnym lub grupowym dotknij mikrofonu w polu wiadomości. Pierwsze użycie wymaga zgody Androida. Czas i fala dźwiękowa zastępują pole tekstowe. Strzałka wysyła nagranie, stop pozwala je odsłuchać, kosz je odrzuca. Po 30 sekundach nagrywanie zatrzyma się samo. Wpisany wcześniej tekst zostaje w szkicu.
+- **Wygląd.** Rozwiń **Ustawienia → Wygląd → Tło i animacje**. Wybierz tło, jego ruch, szybkość animacji i styl startu. Wszystkie 12 ikon ma warstwy adaptacyjne od Androida 8 oraz monochromatyczne od Androida 13. Aby dopasować ikonę do motywu, włącz ikony tematyczne w obsługującym je launcherze.
+
+**Ważne przy aktualizacji.** Wersja 4.1 wymaga nowych reguł Firestore. Zastępują one zaproszenia kodem. Starsze konta, zaakceptowane znajomości, oczekujące zaproszenia i rozmowy zachowują dane. Po wdrożeniu nowych reguł rejestracja i wysyłanie zaproszeń wymagają wersji 4.1. Stare kody przestają działać. Brak wdrożenia reguł uniemożliwi tworzenie nowych profili w 4.1.
+
 ### Co nowego w 4.0
 
-- **Głosówki.** W wiadomościach prywatnych i w grupie dotknij mikrofonu, wybierz **Nagraj** i zezwól na dostęp do mikrofonu. Masz 30 sekund. Odsłuchaj nagranie, nagraj je jeszcze raz lub wybierz **Wyślij**. Wyjście z aplikacji podczas nagrywania przerywa zapis. Do odtworzenia otrzymanej wiadomości potrzebujesz internetu.
+- **Głosówki.** W wiadomościach prywatnych i w grupie dotknij mikrofonu i zezwól na dostęp do mikrofonu. Masz 30 sekund. Odsłuchaj nagranie, nagraj je jeszcze raz lub wybierz **Wyślij**. Wyjście z aplikacji podczas nagrywania przerywa zapis. Do odtworzenia otrzymanej wiadomości potrzebujesz internetu.
 - **Pocztówki głosowe.** Otwórz zapisaną miejscowość. Pod odnośnikiem do zdjęć możesz nagrać dźwięk fal, ulicy albo własne wspomnienie. Odsłuchuj i usuwaj pocztówki w tym samym miejscu. Zostają na telefonie.
 - **Tryb podróży.** W **Profilu** wybierz **Tryb podróży → Rozpocznij podróż**. Zezwól na dokładną lokalizację i powiadomienia. Pierwszy odczyt GPS zaczyna ślad. Zakończ zapis w aplikacji lub z powiadomienia. Dotknij mapy przy zapisanej trasie, aby zobaczyć przebieg. Dystans jest przybliżony. Bez odczytów GPS trasa nie zostanie zapisana.
 - **Wspólne miejsca.** Wybierz **Profil → Wspólne miejsca → znajomy**. Każda osoba zaznacza do 40 swoich miejsc z GPS i wybiera **Udostępnij**. Na mapie pojawią się wspólne pozycje. Różne identyfikatory miejsc mogą uniemożliwić dopasowanie. Aby cofnąć dostęp, użyj **Cofnij udostępnianie**.
@@ -38,7 +49,7 @@ Wysłane głosówki są przechowywane w Firestore jako metadane wiadomości i na
 ### Co nowego w 3.0
 
 - **Paszport w Profilu.** Otwórz **Profil → Mój paszport**, aby zobaczyć swój poziom, XP, stemple i podróże. Nie musisz się logować. Widżety prowadzą do Profilu, a lista miejsc zaczyna się od Twoich miejscowości.
-- **Animacje tła.** W sekcji **Ustawienia → Wygląd → Tło aplikacji** przełącznik **Animacje tła** zatrzymuje paski, gradienty i falę odświeżania na tapecie. Wybór zostaje zapisany. Przyciski, lista i ekran startowy nadal mogą się animować.
+- **Animacje tła.** W sekcji **Ustawienia → Wygląd → Tło i animacje** przełącznik **Animacje tła** zatrzymuje paski, gradienty i falę odświeżania na tapecie. Wybór zostaje zapisany. Przyciski, lista i ekran startowy nadal mogą się animować.
 - **Paski i Orbita.** Paski płyną równoległymi łukami. W animacji **Orbita** światło obiega ikonę po elipsie i trafia w jej gwiazdę lub punkt. Wybierz styl w sekcji **Animacja startowa** i dotknij **Podgląd**.
 
 #### Podróże i wspomnienia
@@ -96,7 +107,7 @@ Dotknij **+**, wyszukaj miejscowość i wybierz **+** obok wyniku. Dotknij zapis
 
 Każdy płatny kolor akcentu kosztuje 1 punkt. Przed pierwszą odznaką ikona kosztuje 5 punktów, a pełny pakiet pięciu ikon 25 punktów. Oryginalna ikona **GetDaTrip OG** jest bezpłatna.
 
-Aktualizacja z 1.3, 1.4, 2.0, testowej 2.1 lub 3.0 do 4.0 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
+Aktualizacja z 1.3, 1.4, 2.0, testowej 2.1, 3.0 lub 4.0 do 4.1 zachowuje miejsca, zdjęcia, punkty i zakupy. Zainstaluj APK z tym samym podpisem bez odinstalowywania aplikacji. Starsze potwierdzone miejsca otrzymują stemple bez daty. Nowe daty zapisują się od wersji 1.4.
 
 </details>
 
@@ -110,11 +121,11 @@ Aktualizacja z 1.3, 1.4, 2.0, testowej 2.1 lub 3.0 do 4.0 zachowuje miejsca, zdj
 **Funkcje społecznościowe we własnej kompilacji**
 
 1. W [konsoli Firebase](https://console.firebase.google.com/) zarejestruj aplikację Android z identyfikatorem `pl.getdatrip`. Dodaj odciski SHA-1 i SHA-256 swojego certyfikatu z raportu `./gradlew signingReport`.
-2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Głosówki, wspólne miejsca i nowe ramki wymagają [pełnych reguł 4.0](firestore.rules). To prototyp do weryfikacji przed wdrożeniem produkcyjnym. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
+2. W **Authentication → Sign-in method** włącz Google. Utwórz bazę Cloud Firestore i w zakładce **Rules** opublikuj reguły z pliku `firestore.rules`. Profile, banery i zaproszenia wymagają [pełnych reguł 4.1](firestore.rules). To prototyp do weryfikacji przed wdrożeniem produkcyjnym. Przed wdrożeniem sprawdź reguły i porównaj je z własnymi zmianami. Plik zawiera pełny zestaw reguł, więc zastąp zawartość edytora. Liczby miejsc i zakupów kosmetycznych pochodzą z klienta i nie stanowią dowodu wizyty ani płatności.
 3. Pobierz zaktualizowany plik `google-services.json` i umieść go w katalogu `app/`. Zsynchronizuj Gradle i ponownie zbuduj aplikację.
-4. Aby sprawdzić zaproszenia i czat, zaloguj się na dwa różne konta Google na urządzeniach z usługami Google Play. Użyj kodu z zakładki **Profil** i zaakceptuj zaproszenie na drugim koncie.
+4. Aby sprawdzić zaproszenia i czat, zaloguj się na dwa różne konta Google na urządzeniach z usługami Google Play. Wyszukaj widoczny profil lub skorzystaj z NFC i zaakceptuj zaproszenie na drugim koncie.
 
-Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v4.0` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
+Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie w repozytorium [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). Aby udostępnić aktualizację, opublikuj wydanie z tagiem takim jak `v4.1` i dołącz podpisany plik APK. Adres repozytorium możesz zmienić we właściwości `globelog.github.repository` w `gradle.properties`.
 
 </details>
 
@@ -124,13 +135,24 @@ Przycisk **Sprawdź dostępne aktualizacje** sprawdza najnowsze stabilne wydanie
 
 - **Places and maps.** Search with **+** or let your phone add places automatically using your location. Switch between street and satellite views and check straight-line distances.
 - **Photos.** Each saved place has its own gallery. Place galleries stay on your phone. You choose which photos to share with a group.
-- **Friends.** Sign in with Google to invite friends by code or NFC, exchange messages and compare scores on the leaderboard.
+- **Friends.** Sign in with Google to invite friends by name or NFC, exchange messages and compare scores on the leaderboard.
 - **Points.** Earn 1 point for every 3 distinct places confirmed by your phone’s location. Adding a place manually with **+** earns no points.
 - **Appearance.** Choose Ribbons or Orbit to reveal your icon at launch. Open **Settings → Appearance** to select the AMOLED theme, enable Liquid Glass or adjust animation speed. The app supports 12 languages.
 
+### Fixes in 4.1
+
+- **Profile.** Account details and the banner come first, followed by passport, shop, leaderboard and the expandable **Friends** and **Invitations** lists. Tap a name for the profile or the arrow to send a message.
+- **Banners.** Tap the pencil in Profile and select **Change banner**. The app immediately saves a cropped 840 × 280 JPEG of up to 96 KiB without the original metadata. Only you and accepted friends can see it. Remove it in the same dialog.
+- **Search by name.** Expand **Friends** to filter your contacts locally. Enter two or more characters and tap **Search LogDeGlobe** to find up to 15 people by name prefix. **Find me by name** is off by default. Enabling it makes your name, search key and account ID visible in a directory for signed-in members. Turning it off removes the entry.
+- **NFC invitations.** Open **Profile → Invitations → Add via NFC** on both phones. Choose **Share profile** on one and **Scan phone** on the other. Hold the unlocked phones together. Check the name, tap **Invite** and let the other person accept or decline. Session access expires after 60 seconds. Both phones need internet and NFC. The sharing phone needs HCE. Name search also works without NFC.
+- **Voice messages.** Tap the microphone in a direct or group chat. Allow microphone access on first use. A timer and a sound wave replace the text field. The arrow sends your recording, the stop button lets you preview it and the bin discards it. Recording stops at 30 seconds. Your draft text stays intact.
+- **Appearance.** Expand **Settings → Appearance → Background and animations** to change the wallpaper, background motion, speed and launch animation. All 12 icons support adaptive layers on Android 8+ and monochrome layers on Android 13+. Enable themed icons in a compatible launcher.
+
+**Upgrade note.** Update Firestore rules for 4.1. The new rules retire invitation codes while preserving existing profiles, friendships, pending invitations and chats. After deployment, new accounts and invitations require version 4.1. Until deployment, 4.1 cannot create new profiles.
+
 ### New in 4.0
 
-- **Voice messages.** Tap the microphone in a direct or group chat, press **Record** and grant microphone access. Preview up to 30 seconds, record again or choose **Send**. Leaving the app during capture cancels recording. Playing a received message requires an internet connection.
+- **Voice messages.** Tap the microphone in a direct or group chat and grant microphone access. Preview up to 30 seconds, record again or choose **Send**. Leaving the app during capture cancels recording. Playing a received message requires an internet connection.
 - **Voice postcards.** Open a saved place and record the sound of the shore, a city street or your own story below the photo link. Play and delete recordings there. They stay on the phone.
 - **Trip mode.** Go to **Profile → Trip mode → Start trip**. Allow precise location and notifications. The first GPS fix starts the track. Stop in the app or from the notification. Tap the map icon beside a saved trip to view its route. Distance is approximate. Trips without a GPS fix are discarded.
 - **Shared places.** Go to **Profile → Shared places** and choose a friend. Each person picks up to 40 GPS places and taps **Share**. The map shows the overlap. Different identifiers can prevent a match. Choose **Stop sharing** to revoke access.
@@ -152,7 +174,7 @@ Sent voice messages consist of metadata and up to 160 KiB of AAC audio in Firest
 ### New in 3.0
 
 - **Passport in Profile.** Open **Profile → My passport** to see your level, XP, stamps and trips, even when signed out. Widgets open Profile. Your places list starts with your saved places.
-- **Background animations.** Under **Settings → Appearance → App background**, switch off **Background animations** to pause the ribbons, gradients and wallpaper ripple. Your choice is saved. Buttons, list transitions and launch animations keep their existing behavior.
+- **Background animations.** Under **Settings → Appearance → Background and animations**, switch off **Background animations** to pause the ribbons, gradients and wallpaper ripple. Your choice is saved. Buttons, list transitions and launch animations keep their existing behavior.
 - **Ribbons and Orbit.** Ribbons follow smooth parallel curves. In **Orbit**, a light sweeps around your icon on an ellipse and settles into its star or dot. Choose a style under **Launch animation** and tap **Preview**.
 
 #### Trips and memories
@@ -210,7 +232,7 @@ Tap **+**, search for a place and tap **+** next to the result. Tap a saved plac
 
 Each paid accent color costs 1 point. Before your first badge, icons cost 5 points each or 25 points for all five. The original **GetDaTrip OG** icon is free.
 
-To keep your places, photos, points and purchases, install the 4.0 APK over 1.3, 1.4, 2.0, the 2.1 preview or 3.0 using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
+To keep your places, photos, points and purchases, install the 4.1 APK over 1.3, 1.4, 2.0, the 2.1 preview, 3.0 or 4.0 using the same signing certificate. Previously confirmed places receive undated stamps. Visit dates are recorded starting with version 1.4.
 
 </details>
 
@@ -224,16 +246,16 @@ To keep your places, photos, points and purchases, install the 4.0 APK over 1.3,
 **Social features in your own build**
 
 1. Register the Android app in the [Firebase console](https://console.firebase.google.com/) using the application ID `pl.getdatrip`. Run `./gradlew signingReport` and add your signing certificate’s SHA-1 and SHA-256 fingerprints.
-2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Voice messages, shared places and new frames require the [full 4.0 rules](firestore.rules). These rules are a prototype for review before production use. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
+2. Enable Google under **Authentication → Sign-in method**. Create a Cloud Firestore database and publish the contents of `firestore.rules` under **Rules**. Profiles, banners and invitations require the [full 4.1 rules](firestore.rules). These rules are a prototype for review before production use. Review them against your current policy before deployment. The file replaces the entire rules editor content. Counts and cosmetics are reported by the client and are not proof of travel or payment.
 3. Download the updated `google-services.json` file and place it in `app/`. Sync Gradle and rebuild the app.
-4. To test invitations and chat, sign in with two different Google accounts on devices with Google Play services. Use the code from **Profile** and accept the invitation on the second account.
+4. To test invitations and chat, sign in with two different Google accounts on devices with Google Play services. Search for a listed profile or use NFC and accept the invitation on the second account.
 
-**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v4.0` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
+**Check for updates** looks for the latest stable release in [S7ymonyy/LogDeGlob](https://github.com/S7ymonyy/LogDeGlob). To distribute an update, publish a release with a tag such as `v4.1` and attach the signed APK. You can change the repository by setting `globelog.github.repository` in `gradle.properties`.
 
 </details>
 
 <details>
-<summary>Podpis APK 4.0 · APK 4.0 signing certificate</summary>
+<summary>Podpis APK 4.1 · APK 4.1 signing certificate</summary>
 
 | Parametr / Setting | Wartość / Value |
 | --- | --- |
